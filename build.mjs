@@ -5,10 +5,10 @@ import {Script} from 'node:vm';
 const read=x=>fs.readFileSync(x,'utf8'),write=fs.writeFileSync;
 const v=read('VERSION').trim();
 if(!/^v[1-9]\d*\.\d+(?:\.\d+)?$/.test(v))throw Error('无效的版本号');
-const target='dist/'+v, release='release/'+v;
+const target='public/'+v, release='release/'+v;
 for(const dir of [target,release])fs.mkdirSync(dir,{recursive:true});
 let source=read('src/page.html');
-for(const [key,file] of Object.entries({STYLE:'style.css',ENGINE:'engine.js',QR:'qr.js',NET:'net.js',UI:'ui.js'}))
+for(const [key,file] of Object.entries({STYLE:'style.css',ENGINE:'engine.js',QR:'qr.js',NET:'net.js',DRAW:'draw.js',UI:'ui.js'}))
  source=source.replace('/*'+key+'*/',()=>read('src/'+file));
 for(const asset of ['puppies','avatars'])
  source=source.replace('@@'+asset.toUpperCase()+'@@',fs.readFileSync('assets/'+asset+'.webp').toString('base64'));
@@ -46,16 +46,16 @@ if(!versions[v]){
 }
 for(const [ver,meta] of Object.entries(versions)){
   if(ver===v)continue;
-  const html=read('dist/'+ver+'/index.html');
+  const html=read('release/'+ver+'/'+meta.htmlName);
   if(hash(html)!==meta.html)throw Error(ver+' 的网页与归档不一致');
   fs.mkdirSync('release/'+ver,{recursive:true});
-  write('release/'+ver+'/'+meta.htmlName,html);
+
 }
 write(release+'/'+starter,cmd,{mode:0o755});fs.chmodSync(release+'/'+starter,0o755);
 write(release+'/'+htmlName,source);
 write(release+'/lan.cjs',server);
-write(target+'/index.html',source);
-write('dist/index.html',`<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>汪汪酒馆</title><a href="./${v}/">进入汪汪酒馆 ${v}</a><script>location.replace('./${v}/'+location.hash)</script></html>`);
+write(target+'/index.html',source.replace('name="match" content="internet"','name="match" content="cloud"'));
+write('worker/game.mjs','export '+read('src/engine.js'));
 if(process.argv.includes('--record')){
   versions[v]=revision;
   write(registry,JSON.stringify(versions,null,2)+'\n');

@@ -1,0 +1,57 @@
+// Exercise the public API with four disposable seats, then close the table.
+import assert from 'node:assert/strict';
+import {randomBytes,randomInt} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+const v=readFileSync('VERSION','utf8').trim();
+const base=new URL('/'+v+'/',process.argv[2]||'http://127.0.0.1:8787');
+const code=String(randomInt(100000,1000000));
+const keys=Array.from({length:5},()=>randomBytes(16).toString('hex'));
+const names=['Mochi','Cookie','Devil','Wallaby','第五人'];
+const seats=new Map();
+async function send(i,op,data={}){
+  const resp=await fetch(new URL('turn',base),{method:'POST',headers:{'Content-Type':'application/json','Origin':base.origin},body:JSON.stringify({code,key:keys[i],op,name:names[i],av:i,...data}),signal:AbortSignal.timeout(12000)});
+  if(!resp.ok)throw Error('HTTP '+resp.status+' '+op);
+  let v=await resp.json();if(!v.error&&['create','join'].includes(op))seats.set(v.me,i);
+  return v
+}
+async function ok(i,op,data){
+  const r=await send(i,op,data);
+  assert(!r.error,op+': '+r.error);
+  if(r.players)assert(r.players.every(p=>!('cards' in p||'key' in p)));
+  return r
+}
+const page=await fetch(base,{signal:AbortSignal.timeout(9000)});
+assert(page.ok);
+const src=await page.text();
+assert(src.includes('content="cloud"')&&src.includes('JOKER')&&src.includes('试摇签筒'));
+console.log('匿名入口可用',page.url);
+try{
+  await ok(0,'create');
+  await Promise.all([1,2,3].map(i=>ok(i,'join')));
+  const all=await ok(0,'sync');assert.equal(all.players.length,4);
+  assert.match((await send(4,'join')).error,/已满/);
+  console.log('三位朋友并发入座成功，第五位被拒绝');
+  const started=await ok(0,'start',{rev:all.rev});
+  const hands=await Promise.all([0,1,2,3].map(i=>ok(i,'sync')));
+  const cards=hands.flatMap(h=>h.hand);assert.equal(cards.length,20);assert.equal(cards.filter(c=>c==='*').length,2);
+  const a=seats.get(started.turn);
+  const play=await ok(a,'play',{rev:started.rev,cards:[0,1]});assert(!('cards' in play.last));
+  const b=seats.get(play.turn);
+  const challenge=await ok(b,'check',{rev:play.rev});
+  const states=await Promise.all([0,1,2,3].map(i=>ok(i,'sync')));
+  for(const s of states)assert.deepEqual(s.result,challenge.result);
+  assert.deepEqual(challenge.result.cards,hands[a].hand.slice(0,2));
+  console.log('手牌与翻牌校验通过，四个客户端的落签结果一致');
+  const early=await send(0,'next',{rev:challenge.rev});
+  if(challenge.drawLeft>0&&states[0].drawLeft>500)assert.match(early.error||'',/等签/);
+  if(early.error){
+    await new Promise(r=>setTimeout(r,Math.min(challenge.drawLeft,7100)+100));
+    const s=await ok(0,'sync');
+    if(s.phase==='show')assert.equal((await ok(0,'next',{rev:s.rev})).round,2);
+  }
+  console.log('第二轮正常进入');
+}finally{
+  for(const i of [...seats.values()].reverse())await send(i,'leave').catch(()=>{});
+  if(seats.size)assert.match((await send(0,'sync')).error,/不存在|失效/);
+  console.log('测试房间已关闭')
+}

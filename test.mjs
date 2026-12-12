@@ -64,7 +64,7 @@ test('600 局模拟，两至四位真人客户端，含加倍、超时、复局�
     while(s.phase!=='end'){
       assert(++count<500);assert(s.round<=6*n);assert(s.players.every(p=>p.safe<=5&&p.n<=5&&p.n>=0));
       if(s.phase==='show'){
-        assert(s.result);s=request(0,'next');continue
+        assert(s.result);t+=s.drawLeft+1;s=request(0,'next');continue
       }
       let k=s.turn;s=request(k,'sync');const me=s.players.find(p=>p.id===k);
       assert(s.hand.length>0&&!me.out);assert.equal(s.hand.length,me.n);
@@ -88,26 +88,28 @@ test('600 局模拟，两至四位真人客户端，含加倍、超时、复局�
     }
     assert.equal(s.players.filter(p=>!p.out).length,1);
     assert(!s.players.find(p=>p.id===s.winner).out);
-    assert.equal(request(0,'reset').phase,'lobby');
+    t+=s.drawLeft+1;assert.equal(request(0,'reset').phase,'lobby');
     for(let j=0;j<n;j++)request(j,'leave');
   }
   console.log(stats)
 });
 test('Mac 启动器内嵌的页面和网页单文件保持一致',()=>{
-  const html=read('dist/'+v+'/index.html','utf8');assert.equal(page.toString(),html.replace('content="internet"','content="local"'));
-  assert.equal(read('release/'+v+'/PuppyBluff-'+v+'.html','utf8'),html);
+  const html=read('release/'+v+'/PuppyBluff-'+v+'.html','utf8');assert.equal(page.toString(),html.replace('content="internet"','content="local"'));
+  assert.equal(read('public/'+v+'/index.html','utf8'),html.replace('content="internet"','content="cloud"'));
   assert.equal((html.match(/data:image\/webp;base64/g)||[]).length,2)
 });
 const pages=new Map();
+let clientTime=Date.now();
+const fakeDate=class extends Date{static now(){return clientTime}};
 function newClient(html,peer){
   let context;
   const body={append(){},className:''},el=()=>({innerHTML:'',style:{},className:'',classList:{toggle(){}},addEventListener(){},showModal(){this.open=true},close(){this.open=false},focus(){},append(){}});
   const elements={main:el(),decoration:el(),toast:el(),modal:el(),brand:el()},storage=new Map();
   const document={getElementById:id=>elements[id],addEventListener(){},querySelectorAll(){return []},body,querySelector(s){return {content:html.includes('content="local"')?'local':'internet'}}};
   let href='https://game.example/'+v+'/';
-  context={console,crypto:webcrypto,document,location:{href,pathname:'/',hash:''},performance,history:{replaceState(){}},setInterval(){},setTimeout,clearTimeout,TextEncoder,AbortController,addEventListener(){},Peer:peer,
+  context={console,Date:fakeDate,crypto:webcrypto,document,location:{href,pathname:'/',hash:''},performance,history:{replaceState(){}},setInterval(){},setTimeout,clearTimeout,TextEncoder,AbortController,addEventListener(){},Peer:peer,
     localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
-    fetch:async(_,o)=>({ok:true,json:async()=>respond(JSON.parse(o.body))})};
+    fetch:async(_,o)=>({ok:true,json:async()=>respond(JSON.parse(o.body),clientTime)})};
   context.window=context;vm.createContext(context);
   const run=x=>vm.runInContext(x,context);
   run(html.match(/<script>([\s\S]+)<\/script>/)[1]);
@@ -127,7 +129,7 @@ class MockPeer extends EventEmitter{
   destroy(){pages.delete(this.id);this.destroyed=true}
 }
 for(const kind of ['lan','peer'])test(kind+' 四个隔离页面的房间协议与界面流程（模拟传输）',async()=>{
-  const html=kind==='lan'?page.toString():read('dist/'+v+'/index.html','utf8');
+  const html=kind==='lan'?page.toString():read('release/'+v+'/PuppyBluff-'+v+'.html','utf8');
   const clients=names.map((name,i)=>{let run=newClient(html,MockPeer);run('nick=animals['+i+'];av='+i);return run});
   const host=clients[0];await host("enter('create')");const code=host('state.code');
   for(let i=1;i<4;i++)await clients[i]("enter('join','"+code+"')");
@@ -140,12 +142,12 @@ for(const kind of ['lan','peer'])test(kind+' 四个隔离页面的房间协议�
     const phase=host('state.phase');for(let c of clients)assert.equal(c('state.phase'),phase);
     assert(clients.every(c=>!c('root.innerHTML.includes("undefined")')));
     if(phase==='end')break;
-    if(phase==='show'){await host("act('next')");continue}
+    if(phase==='show'){clientTime+=host('state.drawLeft')+1;await host("act('next')");continue}
     const active=clients[host('state.turn')];
     if(active('state.last'))await active("act('check')");
     else await active("act('play',{cards:[0,1]})");
   }
-  assert.equal(host('state.phase'),'end');await host("act('reset')");assert.equal(host('state.phase'),'lobby');
+  assert.equal(host('state.phase'),'end');clientTime+=host('state.drawLeft')+1;await host("act('reset')");assert.equal(host('state.phase'),'lobby');
   for(let c of clients.reverse())c('stop()');
 });
 test('离线练习能直接进入牌局',async()=>{
@@ -181,4 +183,25 @@ test('启动器处理首页、扫码房间和请求来源（模拟 HTTP 接口�
   send(0,'create');let s=send(1,'join');
   s=send(0,'start',s.rev);assert.equal(s.hand.length,5);assert.equal(s.players.length,2);
   assert(!JSON.stringify(s).includes(keys[1]))
+});
+test('JOKER 算真牌，加倍抽签逐根判定，翻签前不可跳过',()=>{
+  for(const [numbers,draws,out] of [[[0],1,true],[[.8,0],2,true],[[.9,.9],2,false]]){
+    let rolls=[];
+    const make=vm.runInNewContext('('+read('src/engine.js','utf8')+')',{crypto:{
+      getRandomValues:arr=>{arr[0]=Math.floor((rolls.shift()??.4)*2**32);return arr}
+    }});
+    const room=make();
+    const send=(i,op,extra={},t=5000)=>room.exchange({op,code,key:keys[i],name:names[i],av:i,rev:room.snapshot()?.rev,...extra},t);
+    send(0,'create');send(1,'join');send(2,'join');send(0,'double');
+    const a=send(0,'start').turn;
+    room.snapshot().players[a].cards[0]='*';
+    const b=send(a,'play',{cards:[0],seal:true}).turn;
+    rolls=numbers.slice();
+    const s=send(b,'check');
+    assert(s.log[0].includes('JOKER'));assert.equal(s.result.loser,b);
+    assert.equal(s.result.draws,draws);assert.equal(s.result.out,out);
+    assert.equal(s.drawLeft,1160+2760*draws);
+    assert.throws(()=>send(0,'next',{},5000+s.drawLeft-1),/等签/);
+    assert.equal(send(0,'next',{},5000+s.drawLeft+1).round,2)
+  }
 });

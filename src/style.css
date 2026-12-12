@@ -196,3 +196,49 @@ dialog::backdrop{background:#281f166b;backdrop-filter:blur(3px)}
 @media(prefers-reduced-motion:reduce){*,*::after,*::before{animation:none!important;transition:none!important}}
 
 .version{font-size:.8rem;color:#786b59;letter-spacing:.05em;margin-top:-9px}#toast{z-index:100}
+
+/* A room invitation is immediately scannable on the host's phone. */
+.online .lobby{gap:clamp(10px,1.8svh,18px);padding-block:7px}
+.online .lobby .roomTitle h1{font-size:clamp(1.48rem,4svh,1.95rem)}
+.pass{width:100%;display:flex;align-items:center;justify-content:center;gap:clamp(12px,5vw,26px);padding:8px 12px;background:#fffdf8;border:var(--edge);border-radius:22px;box-shadow:var(--shadow)}
+.passQR{width:clamp(115px,19svh,158px);flex:0 1 auto;min-width:0;aspect-ratio:1}
+.passQR .qr{width:100%;height:auto;border:none;margin:0;border-radius:9px}
+.passInfo{display:flex;flex-direction:column;align-items:center;gap:3px;flex-shrink:0}
+.passInfo>span{font-size:1rem;font-weight:800}
+.codeNum{font-size:clamp(1.35rem,5.3vw,1.67rem);gap:4px;min-height:38px;letter-spacing:.055em;font-variant-numeric:tabular-nums}
+.passCopy{font-size:.91rem;min-height:36px;background:#ffeb91;border-radius:12px;border:2px solid;padding:0 10px;margin:3px auto}
+.online .lobby .seat,.online .lobby .vacant{min-height:clamp(104px,16svh,150px);gap:2px}
+.online .lobby .seat .pet{width:clamp(43px,8svh,80px)}
+.online .lobby .muted{font-size:.88rem}
+.online .lobby .options{min-height:32px}
+@media (max-height:705px) and (orientation:portrait){
+  .online .lobby .grid{gap:9px}
+  .online .lobby .seat{padding:4px 2px}
+  .online .lobby .seat,.online .lobby .vacant{min-height:94px}
+  .online .lobby .muted{display:none}
+  .online .lobby .roomTitle h1{font-size:1.25rem}
+  .online .lobby .pass{padding-block:2px}
+}
+
+
+/* JOKER fits the narrowest five-card hand in portrait. */
+.faceJ{container-type:inline-size;color:#704390;background:#f2e6ff}
+.faceJ strong{font-weight:1000;font-size:.84rem;font-size:24cqw;letter-spacing:-.045em;transform:rotate(-7deg)}
+.faceJ small,.faceJ em{color:#71489f;font-size:.46em}
+.faceJ em{font-family:Arial,sans-serif;left:auto;right:9%;bottom:8%}
+.demoBtn{margin:0 auto 20px;background:#ffea92}
+.drawScene{display:flex;flex-direction:column;align-items:center;text-align:center;gap:clamp(8px,1.6svh,18px);width:min(100%,420px);margin:auto;padding:8px 0 20px}
+.drawScene h2{font-size:clamp(1.42rem,5.5vw,2rem);background:linear-gradient(transparent 61%,var(--yellow) 61%);word-break:break-word}
+.drawScene p{font-size:.95rem}
+.drawWho{display:flex;align-items:center;justify-content:center;gap:10px;font-size:1.18rem}
+.drawWho .pet{width:45px}
+.cupStage{width:min(100%,50svh,410px);margin:0 auto}
+.bamboo{width:100%;overflow:visible;display:block;aspect-ratio:340/244}
+.drawLabel,#drawLine{margin:0 auto;display:inline-flex;justify-content:center;align-items:center;min-height:44px;padding:8px 15px;border:2.5px solid var(--ink);border-radius:30px;box-shadow:0 3px 0 var(--ink);font-weight:850}
+.drawLabel:not(.pink):not(.mint){background:#fff}
+@media(max-height:620px){
+ .drawScene .reveal .card{width:50px}
+ .drawScene .cupStage{width:min(100%,42svh)}
+ .drawScene h2{font-size:1.25rem}
+}
+

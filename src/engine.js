@@ -29,7 +29,7 @@ function makeTable(snapshot=null) {
   }
   function deal(first){
     const pool=[...'AAAAAAKKKKKKQQQQQQ**'];
-    g.phase='play'; g.face=faces[pick(3)];g.last=null;g.result=null;g.round++;
+    g.phase='play'; g.face=faces[pick(3)];g.last=null;g.result=null;g.unlock=0;g.round++;
     for(const p of g.players){
       p.cards=[];
       if(!p.out&&!p.left)for(let i=0;i<5;i++)p.cards.push(pool.splice(pick(pool.length),1)[0]);
@@ -59,8 +59,8 @@ function makeTable(snapshot=null) {
       loser.safe++;
     }
     g.result={prev:prev.id,acc:p.id,lie,loser:loser.id,before,draws,out:loser.out,cards:last.cards};
-    note(p.name+' 质疑'+(lie?'成功':'失败')+' · '+last.cards.map(c=>c==='*'?'万能':c).join(' ')+' · '+loser.name+(loser.out?' 淘汰':' 过关'));
-    g.turn=null;g.phase='show';g.due=now+8500;
+    note(p.name+' 质疑'+(lie?'成功':'失败')+' · '+last.cards.map(c=>c==='*'?'JOKER':c).join(' ')+' · '+loser.name+(loser.out?' 淘汰':' 过关'));
+    g.turn=null;g.phase='show';g.unlock=now+1160+2760*draws;g.due=g.unlock+6300;
     if(active().length<=1)end();
   }
   function end(){
@@ -92,7 +92,7 @@ function makeTable(snapshot=null) {
     return {code:g.code,me:me.id,host:g.host,phase:g.phase,double:g.double,rev:g.rev,
       turn:g.turn,round:g.round,face:g.face,winner:g.winner,log:g.log.slice(),
       forced:forced(),leftMs:g.due?Math.max(0,g.due-now):0, hand:me.cards.slice(),
-      result:g.result,last:g.last&&{id:g.last.id,n:g.last.cards.length,seal:g.last.seal},
+      drawLeft:g.result?Math.max(0,g.unlock-now):0,result:g.result,last:g.last&&{id:g.last.id,n:g.last.cards.length,seal:g.last.seal},
       players:g.players.map(p=>({id:p.id,name:p.name,av:p.av,n:p.cards.length,out:p.out,
         left:p.left,bot:p.bot,away:!p.bot&&now-p.seen>18000,safe:p.safe,seal:p.seal}))};
   }
@@ -117,6 +117,7 @@ function makeTable(snapshot=null) {
     if(['sync','join','create'].includes(op))return view(me);
     if(op==='leave'){drop(me);if(g)g.rev++;return {bye:true}}
     need(q.rev===g.rev,'桌面已更新，请再试一次');
+    if((op==='next'||op==='reset')&&g.result)need(now>=g.unlock,'等签落下再继续');
     if(op==='play'||op==='check'){
       need(g.phase==='play'&&me.id===g.turn,'还没轮到你');
       if(op==='play')play(me,q.cards,q.seal===true);else check(me);

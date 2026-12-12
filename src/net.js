@@ -1,4 +1,5 @@
-const lan=document.querySelector('meta[name="match"]').content==='local';
+const network=document.querySelector('meta[name="match"]').content;
+const lan=network==='local',cloud=network==='cloud';
 const cache={
   get(k){try{return JSON.parse(localStorage.getItem('puppy.@@VER@@.'+k))}catch{return null}},
   set(k,v){try{if(v==null)localStorage.removeItem('puppy.@@VER@@.'+k);else localStorage.setItem('puppy.@@VER@@.'+k,JSON.stringify(v))}catch{}}
@@ -35,7 +36,7 @@ function verified(data,code){
 }
 function transport(info) {
   const {code,key,mode}=info;
-  const host=mode==='host',solo=mode==='solo',useLAN=mode==='lan',remote=mode==='guest';
+  const host=mode==='host',solo=mode==='solo',useLAN=mode==='lan'||mode==='cloud',remote=mode==='guest';
   const roomID='puppybluff-@@NET@@-'+code;
   const engine=host||solo?makeTable(cache.get('table-'+code+'-'+key)):null;
   let peer=null,channel=null,closed=false,num=0,saved=-1,opening=null;
@@ -111,13 +112,13 @@ function transport(info) {
     const q={...action,key,code};
     if(closed)throw Error('已退出');
     if(useLAN){
-      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8500);
       try{
-        let resp=await fetch('./turn',{method:'POST',body:JSON.stringify(q),headers:{'Content-Type':'application/json'},signal:controller.signal,cache:'no-store'});
-        if(!resp.ok)throw Error('请检查局域网连接');
+        let resp=await fetch(cloud?'/@@VER@@/turn':'./turn',{method:'POST',body:JSON.stringify(q),headers:{'Content-Type':'application/json'},signal:controller.signal,cache:'no-store'});
+        if(!resp.ok)throw Error(cloud?'牌桌暂时无法连接，请重试':'请检查局域网连接');
         const data=await resp.json();
         if(data.error)throw Error(data.error);
-        return data;
+        return verified(data,code);
       }finally{clearTimeout(timer)}
     }
     if((host&&!peer)||remote&&!channel?.open){
