@@ -9,7 +9,7 @@ const release='release/'+v;
 fs.mkdirSync(release,{recursive:true});
 let source=read('src/client/page.html');
 for(const [key,file] of Object.entries({
-  STYLE:'client/style.css', ENGINE:'engine.js', QR:'client/qr.js',
+  STYLE:'client/style.css', ENGINE:'engine.js', I18N:'client/i18n.js', QR:'client/qr.js',
   NET:'client/net.js', POLL:'client/poll.js', DRAW:'client/draw.js', UI:'client/ui.js'
 }))
  source=source.replace('/*'+key+'*/',()=>read('src/'+file));

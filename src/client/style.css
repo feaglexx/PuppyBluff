@@ -242,3 +242,38 @@ dialog::backdrop{background:#281f166b;backdrop-filter:blur(3px)}
  .drawScene h2{font-size:1.25rem}
 }
 
+
+/* Keep the language control reachable alongside the game controls. */
+.language{padding-inline:11px;font-size:.93rem;gap:5px;white-space:nowrap}
+.gaming header{grid-template-columns:auto minmax(0,1fr) auto}
+.gaming header b{text-align:center;white-space:nowrap}
+:lang(en) .sub{letter-spacing:.015em}
+:lang(en) .actions .btn{letter-spacing:0;gap:5px;padding-inline:6px;font-size:clamp(.93rem,4vw,1.12rem)}
+:lang(en) .claim{word-break:normal;overflow-wrap:anywhere}
+:lang(en) .popHead h2{font-size:1.28rem}
+.popHead .round,.roomTitle>b{flex-shrink:0}
+@media(max-width:520px){
+ .gaming .language svg,.practiceLabel{display:none}
+ .gaming .language{padding:0 8px;min-width:45px}
+ .gaming header div{gap:5px}
+ .gaming header .round{width:40px;height:40px}
+}
+@media(max-width:390px){
+ .gaming header .round{width:37px;height:38px}
+ .gaming .language{height:38px}
+ .gaming header b{font-size:.9rem}
+ :lang(en) .actions .btn{font-size:.93rem}
+ :lang(en) .actions .btn svg{width:20px}
+ :lang(en) .rival small{font-size:.73rem}
+ :lang(en) .turn,:lang(en) .drawLabel{font-size:.9rem}
+ .landing header div{gap:6px}
+ .landing .network{font-size:.74rem}
+}
+@media(max-width:345px),(orientation:landscape) and (max-height:580px) and (max-width:720px){
+ :lang(en) .actions .btn svg{display:none}
+ :lang(en) .minorRow{gap:12px}
+ .landing .language{padding-inline:8px}
+ .gaming .language{padding-inline:6px;min-width:40px}
+ .gaming header div{gap:4px}
+ .gaming header b{font-size:.82rem}
+}

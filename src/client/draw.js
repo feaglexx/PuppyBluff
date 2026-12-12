@@ -54,7 +54,6 @@ function animateCup(mount,count,curse,origin,done){
   const match=s=>mount.querySelector('[data-'+s+']');
   const [cup,chosen,prize,jitter,stamp,sparks,backmark,shadow]=['cup','chosen','prize','jitter','stamp','sparks','backmark','shadow'].map(match);
   const reeds=mount.querySelectorAll('[data-reed]');
-  const text=stamp.querySelectorAll('text');
   const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   const move=(el,t)=>el.setAttribute('transform',t),show=(el,x)=>el.setAttribute('opacity',String(x));
   const clamp=x=>Math.min(1,Math.max(0,x)),out=x=>1-(1-x)**3;
@@ -84,7 +83,8 @@ function animateCup(mount,count,curse,origin,done){
       if(ms>=1760&&!landed){landed=true;woodenTick(325,.14)}
       if(flip>=.5&&!flipped){
         flipped=true;
-        text[0].textContent=curse?'厄':'平';text[1].textContent=curse?'运':'安';
+        stamp.dataset.result=curse?'out':'safe';
+        stampText(stamp);
         stamp.querySelector('rect').setAttribute('fill',curse?'#ff9fa8':'#a5efca');
         show(stamp,1);show(backmark,0);
         if(curse)sparks.querySelector('path').setAttribute('fill','#ff8e8e');
@@ -97,15 +97,37 @@ function animateCup(mount,count,curse,origin,done){
   }
   frame()
 }
+function stampText(stamp){
+  const out=stamp.dataset.result==='out';
+  const [top,bottom]=stamp.querySelectorAll('text');
+  top.textContent=tr(out?'厄':'平',out?'OUT':'SAFE');
+  top.setAttribute('transform',tr('','rotate(90) translate(0 12) scale(.83)'));
+  bottom.textContent=tr(out?'运':'安','');
+}
 function drawPanel(r,loser){
   return `<div class="drawScene">
-    <h2>${label(r.acc)} 质疑${r.lie?'成功':'失败'}！</h2>
+    <h2 id="drawHeading"></h2>
     <div class="reveal">${r.cards.map(c=>card(c,c!==state.face&&c!=='*'?'wrong':'')).join('')}</div>
-    <p>目标牌 ${state.face} · ${label(r.prev)} 出了 ${r.cards.length} 张</p>
-    <div class="drawWho">${pet(loser.av)}<b>${label(r.loser)} 抽签</b></div>
-    <div class="cupStage" id="drawCup"></div>
+    <p id="drawDetails"></p>
+    <div class="drawWho">${pet(loser.av)}<b id="drawPlayer"></b></div>
+    <div class="cupStage" id="drawCup" data-stage="${stageId}"></div>
     <div id="drawLine" role="status"></div>
   </div>`
+}
+function refreshDraw(r){
+  $('drawHeading').innerHTML=challengeText(label(r.acc),r.lie)+tr('！','!');
+  $('drawDetails').innerHTML=tr('目标牌 ','Target ')+state.face+' · '+playedText(label(r.prev),r.cards.length);
+  $('drawPlayer').innerHTML=label(r.loser)+tr(' 抽签',r.loser===state.me?' draw a stick':' draws a stick');
+  const line=$('drawLine'),i=Number(line.dataset.index);
+  const stamp=$('drawCup').querySelector('[data-stamp][data-result]');
+  if(stamp){
+    stampText(stamp);
+    line.textContent=stamp.dataset.result==='out'?tr('厄运签，出局！','Unlucky stick. Out!'):
+      i+1<r.draws?tr('平安！还有一签','Safe! One more draw…'):tr('平安签，过关！','Safe this time!');
+  }else{
+    const action=state.last?.seal?tr('加倍 · 第 '+(i+1)+' 签','Double · Draw '+(i+1)):tr('摇签中…','Shaking…');
+    line.textContent=action+tr('　厄运概率 1/',' · Risk 1/')+(6-r.before-i);
+  }
 }
 function playDraw(r){
   const first=drawOrigin+leadIn;
@@ -115,11 +137,12 @@ function playDraw(r){
     if(!stage.isConnected||stage!==$('drawCup'))return;
     const count=6-r.before-i;
     line.className='drawLabel';
-    line.textContent=(state.last?.seal?'加倍 · 第 '+(i+1)+' 签':'摇签中…')+'　厄运概率 1/'+count;
+    line.dataset.index=String(i);
     animateCup(stage,count,r.out&&i===r.draws-1,first+i*perDraw,bad=>{
       line.className='drawLabel '+(bad?'pink':'mint');
-      line.textContent=bad?'厄运签，出局！':i+1<r.draws?'平安！还有一签':'平安签，过关！';
+      refreshDraw(r);
     });
+    refreshDraw(r);
     if(i+1<r.draws)setTimeout(()=>run(i+1),Math.max(0,first+(i+1)*perDraw-Date.now()))
   }
   run(Math.min(r.draws-1,Math.max(0,Math.floor((Date.now()-first)/perDraw))));
@@ -131,13 +154,13 @@ function playDraw(r){
 }
 function demoCup(){
   const bad=crypto.getRandomValues(new Uint32Array(1))[0]%6===0;
-  popup('demo','试摇签筒',`<div class="cupStage" id="demoCup"></div><div class="drawLabel" role="status" id="testLine">摇签中…</div>
-    <p class="muted">试摇不影响牌局</p>${btn('demo','再摇一次','btn yellow wide',true)}${btn('rules','返回玩法','minor')}`);
+  popup('demo',tr('试摇签筒','Try a draw'),`<div class="cupStage" id="demoCup"></div><div class="drawLabel" role="status" id="testLine">${tr('摇签中…','Shaking…')}</div>
+    <p class="muted">${tr('试摇不影响牌局','This practice draw won’t affect your game.')}</p>${btn('demo',tr('再摇一次','Shake again'),'btn yellow wide',true)}${btn('rules',tr('返回玩法','Back to rules'),'minor')}`);
   dialog.scrollTop=0;
   animateCup($('demoCup'),6,bad,Date.now(),lose=>{
     const l=$('testLine');
     if(!l)return;
-    l.className='drawLabel '+(lose?'pink':'mint');l.textContent=lose?'厄运签！':'平安签！';
+    l.className='drawLabel '+(lose?'pink':'mint');l.textContent=lose?tr('厄运签！','Unlucky stick!'):tr('平安签！','Safe stick!');
     dialog.querySelector('[data-op="demo"]').disabled=false
   })
 }

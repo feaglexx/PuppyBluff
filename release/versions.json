@@ -30,5 +30,13 @@
     "html": "1b282a0f318a6c2138cf0ae5cf08ba7985c8ce971e3326f44ff7be82de7a5638",
     "mac": "a044aaaaaef33649bca3dbdeda0c47135265daf86bc7b551eddc722cdfb031b4",
     "server": "2a171f4d843258a4dba1a03f5def806fbb493b91648a3e0cd186a1c8c5466e3a"
+  },
+  "v1.4": {
+    "entry": "/v1.4/",
+    "htmlName": "PuppyBluff-v1.4.html",
+    "starter": "PuppyBluff-v1.4.command",
+    "html": "d1fdc853923521ba6a569a4c499bc9f7b1660f3eed0da5249940f54563027f97",
+    "mac": "e00f06ee406661d7d9e24f464ae5916273712ccb6795c25a8cff7d4cb26f0da7",
+    "server": "66c1a901bcf49850cdf516b01ca8e187ac3e097c3112c00e03691853b0e26efc"
   }
 }

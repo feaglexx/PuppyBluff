@@ -17,6 +17,18 @@ function loadPeer(){
     s.onload=()=>ok();s.onerror=()=>no(Error('联网组件加载失败，请检查网络或使用局域网版'));document.head.append(s);
   }),10000,'联网超时，请检查网络或使用局域网版');
 }
+function validEvent(e){
+  const validName=s=>typeof s==='string'&&s.length<=18;
+  if(!e||!validName(e.who))return false;
+  switch(e.kind){
+    case 'round':return Number.isSafeInteger(e.round)&&['A','K','Q'].includes(e.face);
+    case 'play':return [1,2,3].includes(e.n)&&['A','K','Q'].includes(e.face)&&typeof e.seal==='boolean'&&!('cards' in e);
+    case 'check':return validName(e.loser)&&typeof e.lie==='boolean'&&typeof e.out==='boolean'&&
+      Array.isArray(e.cards)&&[1,2,3].includes(e.cards.length)&&e.cards.every(c=>['A','K','Q','JOKER'].includes(c));
+    case 'leave':return true;
+    default:return false;
+  }
+}
 // Private hands never appear in shared state. Reject foreign or malformed room messages.
 function verified(data,code){
   if(!data||typeof data!=='object'||JSON.stringify(data).length>20000)throw Error('房间数据无效');
@@ -27,7 +39,7 @@ function verified(data,code){
       data.players.some(p=>!p||typeof p.name!=='string'||p.name.length>18||!Number.isSafeInteger(p.id)||
         ![0,1,2,3].includes(p.av)||!Number.isInteger(p.n)||p.n<0||p.n>5||!Number.isInteger(p.safe)||p.safe<0||p.safe>5)||
       !data.players.some(p=>p.id===data.me)||!Array.isArray(data.hand)||
-      !Array.isArray(data.log)||data.log.some(s=>typeof s!=='string')||
+      !Array.isArray(data.log)||data.log.length>18||!data.log.every(validEvent)||
       (data.last&&![1,2,3].includes(data.last.n))||
       (data.phase!=='lobby'&&!['A','K','Q'].includes(data.face))||
       (data.result&&(!Array.isArray(data.result.cards)||data.result.cards.length>3))||

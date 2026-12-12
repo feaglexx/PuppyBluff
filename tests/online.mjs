@@ -36,7 +36,8 @@ const page=await fetch(base,{signal:AbortSignal.timeout(9000)});
 assert(page.ok);
 const src=await page.text();
 assert(src.includes(' · '+v+'</title>')&&src.includes('content="cloud"')&&src.includes('JOKER')&&src.includes('试摇签筒'));
-console.log('匿名入口可用',page.url);
+assert(src.includes('Switch to English')&&src.includes('切换到中文')&&src.includes('Call bluff!'));
+console.log('匿名双语入口可用',page.url);
 try{
   await ok(0,'create');
   await Promise.all([1,2,3].map(i=>ok(i,'join')));
@@ -48,10 +49,16 @@ try{
   const cards=hands.flatMap(h=>h.hand);assert.equal(cards.length,20);assert.equal(cards.filter(c=>c==='*').length,2);
   const a=seats.get(started.turn);
   const play=await ok(a,'play',{rev:started.rev,cards:[0,1]});assert(!('cards' in play.last));
+  assert.equal(play.log[0].kind,'play');
+  assert(!('cards' in play.log[0]));
   const b=seats.get(play.turn);
   const challenge=await ok(b,'check',{rev:play.rev});
   const states=await Promise.all([0,1,2,3].map(i=>ok(i,'sync')));
-  for(const s of states)assert.deepEqual(s.result,challenge.result);
+  for(const s of states){
+    assert.deepEqual(s.result,challenge.result);
+    assert.deepEqual(s.log,challenge.log);
+  }
+  assert.deepEqual(challenge.log[0].cards,challenge.result.cards.map(c=>c==='*'?'JOKER':c));
   assert.deepEqual(challenge.result.cards,hands[a].hand.slice(0,2));
   console.log('手牌与翻牌校验通过，四个客户端的落签结果一致');
   const early=await send(0,'next',{rev:challenge.rev});

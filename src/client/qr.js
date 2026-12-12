@@ -42,5 +42,5 @@ function qr(text) {
     up=!up;
   }
   let path='';m.forEach((row,y)=>row.forEach((v,x)=>{if(v)path+='M'+x+' '+y+'h1v1h-1z'}));
-  return '<svg class="qr" role="img" aria-label="扫码打开游戏" viewBox="-4 -4 45 45" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg"><rect x="-4" y="-4" width="45" height="45" fill="white"/><path d="'+path+'" fill="black"/></svg>';
+  return '<svg class="qr" role="img" aria-label="'+tr('扫码打开游戏','Scan to open the game')+'" viewBox="-4 -4 45 45" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg"><rect x="-4" y="-4" width="45" height="45" fill="white"/><path d="'+path+'" fill="black"/></svg>';
 }

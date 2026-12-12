@@ -104,18 +104,105 @@ const fakeDate=class extends Date{static now(){return clientTime}};
 function newClient(html,peer,overrides={}){
   let context;
   const body={append(){},className:''},el=()=>({innerHTML:'',style:{},className:'',classList:{toggle(){}},addEventListener(){},showModal(){this.open=true},close(){this.open=false},focus(){},append(){}});
-  const elements={main:el(),decoration:el(),toast:el(),modal:el(),brand:el()},storage=new Map();
-  const document={getElementById:id=>elements[id],addEventListener(){},querySelectorAll(){return []},body,querySelector(s){return {content:html.match(/name="match" content="(\w+)"/)[1]}}};
+  const elements={main:el(),decoration:el(),toast:el(),modal:el(),code:el(),brand:el(),brandEn:el()},storage=new Map();
+  const handlers={};
+  const clickOp=(op,n)=>handlers.click({target:{closest:()=>({...el(),dataset:{op,n},setAttribute(){}})}});
+  const document={documentElement:{},getElementById:id=>elements[id],addEventListener(name,fn){handlers[name]=fn},querySelectorAll(){return []},body,querySelector(s){return {focus(){},content:html.match(/name="match" content="(\w+)"/)[1]}}};
   let href='https://game.example/'+v+'/';
-  context={console,Date:fakeDate,crypto:webcrypto,document,location:new URL(href),URLSearchParams,performance,history:{replaceState(){}},setInterval(){},setTimeout,clearTimeout,TextEncoder,AbortController,addEventListener(){},Peer:peer,
+  context={console,clickOp,Date:fakeDate,crypto:webcrypto,document,location:new URL(href),URLSearchParams,performance,history:{replaceState(){}},setInterval(){},setTimeout,clearTimeout,TextEncoder,AbortController,addEventListener(){},Peer:peer,
     localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
     fetch:async(_,o)=>({ok:true,json:async()=>respond(JSON.parse(o.body),clientTime)}),...overrides};
   context.window=context;vm.createContext(context);
   const run=x=>vm.runInContext(x,context);
   run(html.match(/<script>([\s\S]+)<\/script>/)[1]);
-  assert(elements.main.innerHTML.includes('创建房间'));
+  assert.match(elements.main.innerHTML,/data-op="(create|enter)"/);
   return run;
 }
+test('默认中文，语言按浏览器保存且不改变邀请链接、昵称和角色',async()=>{
+  const html=read('src/server/generated/current.html','utf8');
+  const values=new Map();
+  const overrides={location:new URL('https://game.example/'+v+'/?room=123456'),
+    localStorage:{getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)}};
+  const run=newClient(html,null,overrides);
+  assert.equal(run('document.documentElement.lang'),'zh-CN');
+  assert.match(run('root.innerHTML'),/Switch to English/);
+  run('nick="阿汪";av=2;home()');
+  await run("clickOp('language')");
+  assert.equal(run('document.documentElement.lang'),'en');
+  assert.match(run('document.title'),/PuppyBluff/);
+  assert.match(run('root.innerHTML'),/Join room 123456/);
+  assert.match(run('root.innerHTML'),/value="阿汪"/);
+  assert.equal(run('av'),2);
+  assert.equal(run('location.search'),'?room=123456');
+  assert.equal(values.size,1);
+  const reload=newClient(html,null,overrides);
+  assert.match(reload('root.innerHTML'),/Join room 123456/);
+  assert.match(reload('ruleSheet();dialog.innerHTML'),/Call a bluff/);
+  assert.match(reload('hideSheet();joinSheet();dialog.innerHTML'),/6-digit code/);
+  reload('hideSheet();switchLanguage()');
+  assert.match(reload('root.innerHTML'),/加入房间 123456/);
+  const blocked=newClient(html,null,{localStorage:{getItem(){throw Error()},setItem(){throw Error()}}});
+  assert.match(blocked('switchLanguage();root.innerHTML'),/Create room/);
+  assert.match(blocked('networkError(Error("建房次数过多，请在 14 秒后重试"))'),/14s/);
+  assert.match(blocked('networkError(Error("游戏已更新，请刷新页面后重新开房"))'),/Refresh/);
+  assert(blocked('isClosed(Error("游戏已更新，请刷新页面后重新开房"))'));
+});
+
+test('切换语言不请求服务器，不改动选牌、加倍、座位、轮询或倒计时',async()=>{
+  const html=read('src/server/generated/current.html','utf8');
+  const calls=[];
+  const run=newClient(html,null,{fetch:async(_,o)=>{
+    calls.push(JSON.parse(o.body));
+    return {ok:true,status:200,json:async()=>respond(calls.at(-1),clientTime)};
+  }});
+  try{
+    await run("enter('create')");
+    const room=run('state.code');
+    await run("clickOp('language')");
+    assert.match(run('root.innerHTML'),/Scan to join/);
+    assert.match(run('shareSheet();dialog.innerHTML'),/Copy code/);
+    run('hideSheet()');
+    assert.equal(run('state.code'),room);
+    assert.equal(calls.length,1);
+    await run("act('bot')");await run("act('double')");await run("act('start')");
+    if(!run('state.me===state.turn')){clientTime+=2600;await run('sync()')}
+    assert(run('state.me===state.turn'));
+    await run("clickOp('select',0)");await run("clickOp('boost')");
+    run('const previous={state,link,clock,pollTimer,selected,boost,seat:getResume().key}');
+    const count=calls.length;
+    await run("clickOp('language')");
+    assert.match(run('root.innerHTML'),/已加倍/);
+    assert.match(run('root.innerHTML'),/出 1 张/);
+    await run("clickOp('language')");
+    assert.match(run('root.innerHTML'),/Doubled/);
+    assert.match(run('root.innerHTML'),/Play 1 (ace|king|queen)/);
+    assert(run('previous.state===state&&previous.link===link&&previous.clock===clock&&previous.pollTimer===pollTimer&&previous.selected===selected&&boost&&getResume().key===previous.seat'));
+    assert.equal(calls.length,count);
+    assert(calls.every(q=>!('language' in q)));
+  }finally{await run("act('leave')");run('stop()')}
+});
+
+test('同一份牌局记录可用中英文回看，保留玩家名字，只在质疑后公开牌面',async()=>{
+  const {q,g}=setup(2);
+  const first=q(0,'start').turn;
+  g().players[first].name='<豆豆>';
+  g().players[first].cards[0]='*';
+  const play=q(first,'play',{cards:[0]});
+  assert.deepEqual(Object.keys(play.log[0]).sort(),['face','kind','n','seal','who']);
+  const challenge=q(play.turn,'check');
+  const run=newClient(page.toString(),null);
+  run('state='+JSON.stringify(challenge)+';link={info:{mode:"solo"}};render()');
+  await run("clickOp('log')");
+  assert.match(run('dialog.innerHTML'),/&lt;豆豆&gt; 声称打出 1 张/);
+  run('hideSheet();switchLanguage()');
+  assert.match(run('root.innerHTML'),/No bluff!|win[s]?!/);
+  await run("clickOp('log')");
+  assert.match(run('dialog.innerHTML'),/&lt;豆豆&gt; claimed 1 (ace|king|queen)/);
+  assert.match(run('dialog.innerHTML'),/JOKER/);
+  assert.doesNotMatch(run('dialog.innerHTML'),/质疑|声称|<豆豆>/);
+  assert.throws(()=>run('verified({...state,log:[{...state.log[1],cards:["A"]}]},state.code)'),/房间数据无效/);
+});
+
 class MockPeer extends EventEmitter{
   constructor(id){super();this.id=id??Math.random();pages.set(this.id,this);queueMicrotask(()=>{this.open=true;this.emit('open')})}
   connect(id){
@@ -131,9 +218,12 @@ class MockPeer extends EventEmitter{
 for(const kind of ['lan','peer'])test(kind+' 四个隔离页面的房间协议与界面流程（模拟传输）',async()=>{
   const html=kind==='lan'?page.toString():read('release/'+v+'/PuppyBluff-'+v+'.html','utf8');
   const clients=names.map((name,i)=>{let run=newClient(html,MockPeer);run('nick=animals['+i+'];av='+i);return run});
+  clients[1]('switchLanguage()');clients[3]('switchLanguage()');
   const host=clients[0];await host("enter('create')");const code=host('state.code');
   for(let i=1;i<4;i++)await clients[i]("enter('join','"+code+"')");
   await host('sync()');assert.equal(host('state.players.length'),4);
+  assert.match(host('root.innerHTML'),/等牌友入座/);
+  assert.match(clients[1]('root.innerHTML'),/Waiting room/);
   host('shareSheet();hideSheet();ruleSheet();hideSheet()');
   await host("act('start')");
   let count=0;
@@ -141,6 +231,8 @@ for(const kind of ['lan','peer'])test(kind+' 四个隔离页面的房间协议�
     await Promise.all(clients.map(c=>c('sync()')));
     const phase=host('state.phase');for(let c of clients)assert.equal(c('state.phase'),phase);
     assert(clients.every(c=>!c('root.innerHTML.includes("undefined")')));
+    assert.match(host('state.log.map(formatLog).join(" ")'),/轮|质疑|声称/);
+    assert.doesNotMatch(clients[1]('state.log.map(formatLog).join(" ")'),/\p{Script=Han}/u);
     if(phase==='end')break;
     if(phase==='show'){clientTime+=host('state.drawLeft')+1;await host("act('next')");continue}
     const active=clients[host('state.turn')];
@@ -198,7 +290,7 @@ test('JOKER 算真牌，加倍抽签逐根判定，翻签前不可跳过',()=>{
     const b=send(a,'play',{cards:[0],seal:true}).turn;
     rolls=numbers.slice();
     const s=send(b,'check');
-    assert(s.log[0].includes('JOKER'));assert.equal(s.result.loser,b);
+    assert(s.log[0].cards.includes('JOKER'));assert.equal(s.result.loser,b);
     assert.equal(s.result.draws,draws);assert.equal(s.result.out,out);
     assert.equal(s.drawLeft,1160+2760*draws);
     assert.throws(()=>send(0,'next',{},5000+s.drawLeft-1),/等签/);

@@ -9,7 +9,8 @@ export function makeTable(snapshot=null) {
   const seat=id=>g.players.find(p=>p.id===id);
   const next=(list,id)=>list.find(p=>p.id>id)||list[0];
   const forced=()=>!!g.last&&holding().length===1;
-  function note(msg){g.log.unshift(msg);g.log.length=Math.min(18,g.log.length)}
+  // Only the challenge discloses ranks. Each client renders events in its own language.
+  function note(event){g.log.unshift(event);g.log.length=Math.min(18,g.log.length)}
   function add(name,avatar,key,bot=false){
     need(g.players.length<4,'座位已满，最多 4 人');
     need(typeof name==='string','请输入昵称');
@@ -36,7 +37,7 @@ export function makeTable(snapshot=null) {
     }
     const live=active();
     go(live.find(p=>p.id===first) || (first==null?live[pick(live.length)]:next(live,first)));
-    note('第 '+g.round+' 轮 · 目标 '+g.face+' · '+seat(g.turn).name+' 先出');
+    note({kind:'round',round:g.round,face:g.face,who:seat(g.turn).name});
   }
   function play(p,indices,seal){
     need(!forced(),'只剩你有牌，必须质疑上家');
@@ -46,7 +47,7 @@ export function makeTable(snapshot=null) {
     p.cards=p.cards.filter((c,i)=>!indices.includes(i));
     if(seal)p.seal=false;
     g.last={id:p.id,cards,seal:!!seal};
-    note(p.name+' 声称打出 '+cards.length+' 张 '+g.face+(seal?' · 加倍！':''));
+    note({kind:'play',who:p.name,n:cards.length,face:g.face,seal:!!seal});
     go(next(holding(),p.id));
   }
   function check(p){
@@ -59,7 +60,7 @@ export function makeTable(snapshot=null) {
       loser.safe++;
     }
     g.result={prev:prev.id,acc:p.id,lie,loser:loser.id,before,draws,out:loser.out,cards:last.cards};
-    note(p.name+' 质疑'+(lie?'成功':'失败')+' · '+last.cards.map(c=>c==='*'?'JOKER':c).join(' ')+' · '+loser.name+(loser.out?' 淘汰':' 过关'));
+    note({kind:'check',who:p.name,lie,cards:last.cards.map(c=>c==='*'?'JOKER':c),loser:loser.name,out:loser.out});
     g.turn=null;g.phase='show';g.unlock=now+1160+2760*draws;g.due=g.unlock+6300;
     if(active().length<=1)end();
   }
@@ -83,7 +84,7 @@ export function makeTable(snapshot=null) {
     if(!g.players.some(x=>!x.bot&&!x.left)){g=null;return}
     if(p.id===g.host)g.host=g.players.find(x=>!x.bot&&!x.left).id;
     if(g.phase==='lobby'){g.players=g.players.filter(x=>!x.left);return}
-    note(p.name+' 离开了牌桌');
+    note({kind:'leave',who:p.name});
     if(g.phase==='end')return;
     if(active().length<2){g.result=null;end();return}
     if(g.phase==='play'&&(p.id===g.turn||p.id===g.last?.id||!holding().length))deal(p.id);

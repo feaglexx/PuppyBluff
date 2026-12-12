@@ -6,7 +6,7 @@
 | --- | --- |
 | 两只小狗打牌的首页插画 | [src/client/assets/puppies.webp](../src/client/assets/puppies.webp) |
 | Mochi、Cookie、Wallaby 和 Devil 的角色头像 | [src/client/assets/avatars.webp](../src/client/assets/avatars.webp) |
-| 「汪汪酒馆」字标及爪印图标 | [src/client/page.html](../src/client/page.html) 中的 `template#brand` 和 `link[rel="icon"]` |
+| 「汪汪酒馆」和 PuppyBluff 字标及爪印图标 | [src/client/page.html](../src/client/page.html) 中的 `template#brand`、`template#brandEn` 和 `link[rel="icon"]` |
 
 这些素材的范围包括各版本里嵌入网页、启动器和其他构建产物的副本，不因编码或压缩而改变。插画由生成式 AI 辅助创作。此声明仅保留相关权利人依法享有的权利。
 

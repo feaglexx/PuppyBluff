@@ -4,9 +4,10 @@ const names=['Milo','Bean','Luna','Toffee','Coco','Nori','Mango','Oreo','Pudding
 let av=cache.get('avatar')??0, nick=cache.get('nick')||animals[av],sound=cache.get('sound')!==false, audio,
     link=null, state=null, selected=[], boost=false, clock=0, busy=false, polling=false, errCount=0,toastTimer, sheet='',joining='',startKey=0;
 const base=cloud?location.origin+'/@@VER@@/':location.href.split('#')[0].split('?')[0], file=location.protocol==='file:', prefix='seat-'+base;
-const getResume=()=>cache.get(prefix), logo=$('brand').innerHTML;
+const getResume=()=>cache.get(prefix), logo=()=>$(tr('brand','brandEn')).innerHTML;
 const esc=t=>String(t??'').replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c]));
 const art={
+ globe:'<circle cx="12" cy="12" r="10" fill="#fff5bf"/><ellipse cx="12" cy="12" rx="4.2" ry="10"/><path d="M2 12H22"/>',
  book:'<path d="M12 6C9 3 6 3 2 4V19Q8 18 12 21Q16 18 22 19V4Q16 3 12 6V21M5.5 8L9 9M5.5 12L9 13M15 9L18.5 8M15 13L18.5 12"/>',
  sound:'<path d="M3 9H7L12 4V20L7 15H3Z" fill="#ffdc53"/><path d="M16 8Q20 12 16 16M19 4Q26 12 19 20"/>',
  mute:'<path d="M3 9H7L12 4V20L7 15H3Z"/><path d="M16 9L22 15M22 9L16 15"/>',
@@ -30,16 +31,32 @@ const icon=(k,z=22)=>`<svg width="${z}" height="${z}" viewBox="0 0 24 24" aria-h
 const pet=(a)=>`<span class="pet p${a}" role="img" aria-label="${species[a]}"></span>`;
 const btn=(op,label,cls='',dis=false,attr='')=>`<button type="button" class="${cls}" data-op="${op}" ${dis?'disabled':''} ${attr}>${label}</button>`;
 const round=(op,sym,label)=>btn(op,icon(sym),'round',false,`aria-label="${label}" title="${label}"`);
-const sndBtn=()=>round('sound',sound?'sound':'mute',sound?'关闭音效':'打开音效');
-const rulesBtn=()=>btn('rules',icon('book')+'玩法','chip');
-const head=(left,center='',right='')=>`<header><div>${left}</div><b>${center}</b><div>${right}${sndBtn()}</div></header>`;
-const picture='<img class="puppies" src="data:image/webp;base64,@@PUPPIES@@" alt="Mochi 和 Cookie 在薄荷绿牌桌上互相试探">';
-const offline=()=>btn('practice',icon('robot',19)+'单人练习','minor');
+const sndBtn=()=>round('sound',sound?'sound':'mute',sound?tr('关闭音效','Mute sound'):tr('打开音效','Unmute sound'));
+const rulesTitle=()=>tr('玩法','Rules');
+const rulesBtn=()=>btn('rules',icon('book')+rulesTitle(),'chip');
+function languageBtn(){
+  const action=tr('Switch to English','切换到中文');
+  return btn('language',icon('globe',18)+tr('EN','中文'),'chip language',false,
+    `lang="${tr('en','zh-CN')}" aria-label="${action}" title="${action}"`);
+}
+const head=(left,center='',right='')=>`<header><div>${left}</div><b>${center}</b><div>${right}${languageBtn()}${sndBtn()}</div></header>`;
+const picture=()=>`<img class="puppies" src="data:image/webp;base64,@@PUPPIES@@" alt="${tr('Mochi 和 Cookie 在薄荷绿牌桌上互相试探','Mochi and Cookie playing cards at a mint-green table')}">`;
+const offline=()=>btn('practice',icon('robot',19)+tr('单人练习','Practice'),'minor');
 const linkCode=code=>base+(cloud?'?room=':'#')+code;
 const player=id=>state?.players.find(p=>p.id===id);
 const mySeat=()=>player(state.me);
-const label=id=>id===state.me?'你':esc(player(id)?.name||'牌友');
-const playerName=id=>esc(player(id)?.name||'牌友');
+const playerName=id=>esc(player(id)?.name||tr('牌友','Player'));
+const label=id=>id===state.me?tr('你','You'):playerName(id);
+function switchLanguage(){
+  language=tr('en','zh-CN');
+  try{localStorage.setItem(languageKey,language)}catch{}
+  applyLanguage();
+  clearTimeout(toastTimer);$('toast').className='';
+  if(state)render();
+  else if(lan&&location.hash==='#scan')scan();
+  else home();
+  document.querySelector('[data-op="language"]')?.focus({preventScroll:true});
+}
 function toast(msg,ms=2450){
   clearTimeout(toastTimer);(dialog.open?dialog:document.body).append($('toast'));$('toast').textContent=msg;$('toast').className='up';
   toastTimer=setTimeout(()=>$('toast').className='',ms)
@@ -62,73 +79,84 @@ $('decoration').innerHTML=['paw','bone','paw','paw','bone','paw','bone','paw'].m
 function hideSheet(){document.body.append($('toast'));sheet='';dialog.close()}
 function popup(kind,title,body){
   document.body.append($('toast'));sheet=kind;
-  dialog.innerHTML=`<div class="pop"><div class="popHead"><h2 id="dlgTitle">${title}</h2>${round('close','close','关闭')}</div>${body}</div>`;
+  dialog.innerHTML=`<div class="pop"><div class="popHead"><h2 id="dlgTitle">${title}</h2>${round('close','close',tr('关闭','Close'))}</div>${body}</div>`;
   if(!dialog.open)dialog.showModal();
 }
 function profile(){
-  return `<div class="avatars" aria-label="选择角色">${animals.map((name,i)=>btn('avatar',pet(i)+(av===i?'<i>'+icon('ok',15)+'</i>':''),'choice c'+i+(av===i?' picked':''),false,`data-n="${i}" aria-label="${species[i]}" aria-pressed="${av===i}" title="${species[i]}"`)).join('')}</div>
-  <div class="nameBox">${icon('pen',19)}<input id="nick" aria-label="我的昵称" placeholder="输入昵称" value="${esc(nick)}" maxlength="8" autocomplete="off" enterkeyhint="done">${round('dice','dice','随机昵称')}</div>`;
+  return `<div class="avatars" aria-label="${tr('选择角色','Choose a character')}">${animals.map((name,i)=>btn('avatar',pet(i)+(av===i?'<i>'+icon('ok',15)+'</i>':''),'choice c'+i+(av===i?' picked':''),false,`data-n="${i}" aria-label="${species[i]}" aria-pressed="${av===i}" title="${species[i]}"`)).join('')}</div>
+  <div class="nameBox">${icon('pen',19)}<input id="nick" aria-label="${tr('我的昵称','Nickname')}" placeholder="${tr('输入昵称','Enter a nickname')}" value="${esc(nick)}" maxlength="8" autocomplete="off" enterkeyhint="done">${round('dice','dice',tr('随机昵称','Random nickname'))}</div>`;
 }
 function home(){
   document.body.className='landing';
   const query=cloud?new URLSearchParams(location.search).get('room'):'';
   joining=/^\d{6}$/.test(query)?query:/^#\d{6}$/.test(location.hash)?location.hash.slice(1):'';
   const info=getResume();
-  root.innerHTML=head(rulesBtn(),'',lan?'<span class="network">同网联机</span>':'')+
-    `<div class="home"><div class="cover"><h1>${logo}</h1>
-    <div class="sub"><span></span>2–4 人 · 好友吹牛局<span></span></div>
-    ${picture}</div><div class="controls"><div id="profile">${profile()}</div>
-    ${joining?btn('enter',icon('user')+'加入房间 '+joining,'btn mint wide')+btn('cancelInvite','返回首页','minor'):
-    `<div class="actions">${btn('create',icon('plus',24)+'创建房间','btn yellow')}${btn('join',icon('user',24)+'加入房间','btn mint')}</div>
-    <div class="minorRow">${offline()}${info?btn('resume',icon('time',18)+'继续 '+esc(info.code),'minor'):''}</div>`}
+  root.innerHTML=head(rulesBtn(),'',lan?'<span class="network">'+tr('同网联机','LAN')+'</span>':'')+
+    `<div class="home"><div class="cover"><h1>${logo()}</h1>
+    <div class="sub"><span></span>${tr('2–4 人 · 好友吹牛局','Bluffing for 2–4 players')}<span></span></div>
+    ${picture()}</div><div class="controls"><div id="profile">${profile()}</div>
+    ${joining?btn('enter',icon('user')+tr('加入房间 ','Join room ')+joining,'btn mint wide')+btn('cancelInvite',tr('返回首页','Back home'),'minor'):
+    `<div class="actions">${btn('create',icon('plus',24)+tr('创建房间','Create room'),'btn yellow')}${btn('join',icon('user',24)+tr('加入房间','Join room'),'btn mint')}</div>
+    <div class="minorRow">${offline()}${info?btn('resume',icon('time',18)+tr('继续 ','Resume ')+esc(info.code),'minor'):''}</div>`}
     </div><span class="version">@@VER@@</span></div>`;
 }
 function ruleSheet(){
-  popup('rules','怎么玩？ · @@VER@@',`${!state?btn('demo',icon('paw',18)+'试摇签筒','chip demoBtn'):''}<div class="rules">
+  const rules=[
+    [tr('发牌','Deal'),tr('A、K、Q 各 6 张，另有 2 张 JOKER，可代替任意目标牌。每轮每人拿 5 张，随机指定 A、K 或 Q 为目标。','The deck has six aces, six kings, six queens and two wild JOKERs. Each round you get five cards. The game picks A, K or Q as the target.')],
+    [tr('吹牛','Bluff'),tr('轮到你时，暗出 1–3 张。所有牌都按目标牌报数，真假可以混着出。轮到下家后，只有刚出的这手牌能被质疑。','Play 1–3 cards face down. You always claim they match the target, even if some or all of them don’t. Only the next player can call your bluff.')],
+    [tr('质疑','Call a bluff'),tr('你可以不出牌，改为翻开上家刚打的牌。有一张不符，上家就输。全是目标牌或 JOKER，质疑的人就输。出完手牌可暂时跳过。只剩你有牌时，必须质疑。','Instead of playing, reveal the previous play. If any card misses the target, the last player loses. If all match or are JOKERs, you lose. Players with empty hands sit out until the next deal. If only you have cards left, you must call the bluff.')],
+    [tr('抽签','Draw a stick'),tr('每人有 6 根签，其中 1 根是厄运签。输家抽签，抽中厄运签就出局，平安签用过不放回。每次质疑后重新发牌，最后留下的人获胜。','Each player has six sticks. Five are safe and one knocks you out. The loser draws a stick and discards it. After each challenge, everyone still in gets a new hand. Last player standing wins!')],
+    [tr('可选加倍','Double draw'),tr('房主开启后，每人每局可用一次。如果这手被质疑，输家连抽两次，抽中厄运就停。','If the host enables it, you can double one play per game. If challenged, the loser draws twice unless the first stick knocks them out.')]
+  ];
+  const help=cloud?tr('扫码或点邀请链接即可入座。连续 15 分钟无人操作，房间会自动关闭。','Join by QR code or invite link. Rooms close after 15 minutes of inactivity.'):
+    lan?tr('同一 Wi-Fi 下游戏，请保持电脑运行。','Use the same Wi-Fi and keep the computer awake.'):tr('联机时房主需保持页面在前台。','The host must keep the game in the foreground.');
+  popup('rules',tr('怎么玩？','How to play')+' · @@VER@@',`${!state?btn('demo',icon('paw',18)+tr('试摇签筒','Try a draw'),'chip demoBtn'):''}<div class="rules">
     <div class="showcards">${['A','K','Q','*'].map(c=>card(c)).join('')}</div>
-    <p><b>发牌</b>　A、K、Q 各 6 张，另有 2 张 JOKER，可代替任意目标牌。每轮每人拿 5 张，随机指定 A、K 或 Q 为目标。</p>
-    <p><b>吹牛</b>　轮到你时，暗出 1–3 张。所有牌都按目标牌报数，真假可以混着出。轮到下家后，只有刚出的这手牌能被质疑。</p>
-    <p><b>质疑</b>　你可以不出牌，改为翻开上家刚打的牌。有一张不符，上家就输。全是目标牌或 JOKER，质疑的人就输。出完手牌可暂时跳过。只剩你有牌时，必须质疑。</p>
-    <p><b>抽签</b>　每人有 6 根签，其中 1 根是厄运签。输家抽签，抽中厄运签就出局，平安签用过不放回。每次质疑后重新发牌，最后留下的人获胜。</p>
-    <p><b>可选加倍</b>　房主开启后，每人每局可用一次。如果这手被质疑，输家连抽两次，抽中厄运就停。</p>
-    <p class="muted">每回合 55 秒，超时由电脑代打一手。${cloud?'扫码或点邀请链接即可入座。连续 15 分钟无人操作，房间会自动关闭。':lan?'同一 Wi-Fi 下游戏，请保持电脑运行。':'联机时房主需保持页面在前台。'} 刷新后可用原浏览器恢复座位。</p>
-    </div>${btn('close','懂了！','btn yellow wide')}`)
+    ${rules.map(([title,text])=>`<p><b>${title}</b> ${text}</p>`).join('')}
+    <p class="muted">${tr('每回合 55 秒，超时由电脑代打一手。','Each turn lasts 55 seconds. A bot takes your turn if time runs out. ')}${help} ${tr('刷新后可用原浏览器恢复座位。','Refresh in the same browser to get your seat back.')}</p>
+    </div>${btn('close',tr('懂了！','Got it!'),'btn yellow wide')}`)
 }
 function joinSheet(){
-  popup('join','加入房间',`<p class="muted">输入房主分享的 6 位房间号</p><input class="digits" id="code" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="000000" aria-label="房间号">${btn('enter','加入牌局','btn mint wide')}`);
+  popup('join',tr('加入房间','Join room'),`<p class="muted">${tr('输入房主分享的 6 位房间号','Enter the 6-digit code from your host.')}</p><input class="digits" id="code" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="000000" aria-label="${tr('房间号','Room code')}">${btn('enter',tr('加入牌局','Join game'),'btn mint wide')}`);
   $('code').focus()
 }
 function shareSheet(){
   const c=state.code,url=linkCode(c);
-  popup('invite','邀请好友',`<div class="share"><strong>${c}</strong>
-    ${file?'<p>请好友用浏览器打开同一份游戏文件，点「加入房间」并输入上方房间号。</p>':qr(url)+'<p>'+(lan?'连接同一 Wi-Fi，扫码入座':'用手机相机扫码，直接入座')+'</p>'}
-    ${file?'':btn('share','分享链接','btn mint wide')}
-    <div class="minorRow">${file?'':btn('copyLink',icon('copy',18)+'复制链接','minor')}${btn('copy','复制房间号','minor')}</div></div>`)
+  const hint=file?tr('请好友用浏览器打开同一份游戏文件，点「加入房间」并输入上方房间号。','Ask friends to open the same game file in a browser, tap “Join room” and enter the code above.'):
+    lan?tr('连接同一 Wi-Fi，扫码入座','Join the same Wi-Fi and scan to play.'):tr('用手机相机扫码，直接入座','Scan with your phone camera to join.');
+  popup('invite',tr('邀请好友','Invite friends'),`<div class="share"><strong>${c}</strong>
+    ${file?'':qr(url)}<p>${hint}</p>
+    ${file?'':btn('share',tr('分享链接','Share link'),'btn mint wide')}
+    <div class="minorRow">${file?'':btn('copyLink',icon('copy',18)+tr('复制链接','Copy link'),'minor')}${btn('copy',tr('复制房间号','Copy code'),'minor')}</div></div>`)
 }
 function scan(){
   document.body.className='landing';
-  root.innerHTML=head(rulesBtn())+`<div class="scan">${logo}<h2>手机扫码开玩 · @@VER@@</h2>${qr(base)}
-  <p>手机和电脑连同一个 Wi-Fi<br>第一位玩家创建房间，再邀请其他人</p>
-  <code>${esc(base)}</code><p class="muted">游戏期间请保持电脑唤醒，启动窗口不要关闭。</p>
-  ${btn('cancelInvite','在这台设备上玩','btn yellow')}</div>`;
+  root.innerHTML=head(rulesBtn())+`<div class="scan">${logo()}<h2>${tr('手机扫码开玩','Scan to play')} · @@VER@@</h2>${qr(base)}
+  <p>${tr('手机和电脑连同一个 Wi-Fi<br>第一位玩家创建房间，再邀请其他人','Connect phones and computer to the same Wi-Fi.<br>One player creates a room and invites the others.')}</p>
+  <code>${esc(base)}</code><p class="muted">${tr('游戏期间请保持电脑唤醒，启动窗口不要关闭。','Keep the computer awake and the launcher open while playing.')}</p>
+  ${btn('cancelInvite',tr('在这台设备上玩','Play on this device'),'btn yellow')}</div>`;
 }
 function lobby(){
   const s=state,admin=s.host===s.me,notFull=s.players.length<4;
   const cells=Array.from({length:4},(_,i)=>{
     let p=s.players[i];
-    if(!p)return btn('invite',icon('plus',31)+'<span>邀请好友</span>','vacant');
-    return `<div class="seat seat${p.av}">${admin&&p.id!==s.me?btn('remove',icon('close',18),'kick',false,'data-n="'+p.id+'" aria-label="移除玩家"'):''}
-    ${pet(p.av)}<strong>${esc(p.name)}</strong><small>${p.id===s.host?icon('crown',16)+'房主':p.bot?'电脑':p.away?'暂离':'已就位'}${p.id===s.me?' · 我':''}</small></div>`
+    if(!p)return btn('invite',icon('plus',31)+'<span>'+tr('邀请好友','Invite')+'</span>','vacant');
+    const role=p.id===s.host?icon('crown',16)+tr('房主','Host'):p.bot?tr('电脑','Bot'):p.away?tr('暂离','Away'):tr('已就位','Ready');
+    return `<div class="seat seat${p.av}">${admin&&p.id!==s.me?btn('remove',icon('close',18),'kick',false,`data-n="${p.id}" aria-label="${tr('移除玩家','Remove player')} ${esc(p.name)}"`):''}
+    ${pet(p.av)}<strong>${esc(p.name)}</strong><small>${role}${p.id===s.me?tr(' · 我',' · You'):''}</small></div>`
   }).join('');
-  return `<div class="lobby"><div class="roomTitle"><h1>等牌友入座</h1><b>${s.players.length} / 4</b></div>
+  const hint=cloud?(notFull?tr('用各自的手机流量就能玩，点二维码可放大。','Mobile data works too. Tap the QR code to enlarge it.'):tr('满员啦，准备开局！','Full house! Ready to play?')):
+    s.players.length===1?tr('再来 1 位就能开局，可加电脑陪玩。','Invite one more player or add a bot to start.'):
+    lan?tr('同一 Wi-Fi 下，扫码就能加入。','Scan to join on the same Wi-Fi.'):tr('请房主保持网页在前台，避免断线。','The host should keep the game in the foreground.');
+  return `<div class="lobby"><div class="roomTitle"><h1>${tr('等牌友入座','Waiting room')}</h1><b>${s.players.length} / 4</b></div>
   ${cloud&&notFull?`<div class="pass">
-    ${btn('invite',qr(linkCode(s.code)),'passQR',false,'aria-label="放大邀请二维码"')}
-    <div class="passInfo"><span>扫码入座</span>${btn('copy','<strong>'+s.code+'</strong>'+icon('copy',17),'codeNum',false,'aria-label="复制房间号 '+s.code+'"')}${btn('copyLink','复制邀请链接','passCopy')}</div></div>`:btn('copy','房间号 <strong>'+s.code+'</strong>'+icon('copy',18),'roomCode') }
+    ${btn('invite',qr(linkCode(s.code)),'passQR',false,`aria-label="${tr('放大邀请二维码','Enlarge invite QR code')}"`)}
+    <div class="passInfo"><span>${tr('扫码入座','Scan to join')}</span>${btn('copy','<strong>'+s.code+'</strong>'+icon('copy',17),'codeNum',false,`aria-label="${tr('复制房间号 ','Copy room code ')}${s.code}"`)}${btn('copyLink',tr('复制邀请链接','Copy link'),'passCopy')}</div></div>`:btn('copy',tr('房间号 ','Room ')+'<strong>'+s.code+'</strong>'+icon('copy',18),'roomCode') }
   <div class="grid">${cells}</div>
-  <div class="options">${btn('double','<span class="switch '+(s.double?'on':'')+'"></span>加倍玩法','toggle',!admin,'aria-pressed="'+s.double+'"')}${admin&&notFull?btn('bot',icon('robot',19)+'加电脑','minor'):''}</div>
-  <div class="actions">${btn(cloud?'share':'invite',icon('user',21)+(cloud?'分享房间':'邀请好友'),'btn mint',!notFull)}${btn('start',admin?'开始游戏':'等房主开局','btn yellow',!admin||s.players.length<2)}</div>
-  <p class="muted">${cloud?(notFull?'用各自的手机流量就能玩，点二维码可放大。':'满员啦，准备开局！'):s.players.length===1?'再来 1 位就能开局，可加电脑陪玩。':lan?'同一 Wi-Fi 下，扫码就能加入。':'请房主保持网页在前台，避免断线。'}</p>
-  ${!admin&&(lan||cloud)&&player(s.host).away?btn('take','接任房主','minor'):''}</div>`;
+  <div class="options">${btn('double','<span class="switch '+(s.double?'on':'')+'"></span>'+tr('加倍玩法','Double draw'),'toggle',!admin,'aria-pressed="'+s.double+'"')}${admin&&notFull?btn('bot',icon('robot',19)+tr('加电脑','Add bot'),'minor'):''}</div>
+  <div class="actions">${btn(cloud?'share':'invite',icon('user',21)+(cloud?tr('分享房间','Share room'):tr('邀请好友','Invite')),'btn mint',!notFull)}${btn('start',admin?tr('开始游戏','Start game'):tr('等房主开局','Waiting…'),'btn yellow',!admin||s.players.length<2)}</div>
+  <p class="muted">${hint}</p>
+  ${!admin&&(lan||cloud)&&player(s.host).away?btn('take',tr('接任房主','Become host'),'minor'):''}</div>`;
 }
 function card(c,extra=''){
   if(c==='*')return `<span class="card faceJ ${extra}"><small>★</small><strong>JOKER</strong><em>★</em></span>`;
@@ -136,45 +164,51 @@ function card(c,extra=''){
   return `<span class="card face${c} ${extra}"><small>${t}</small><strong>${t}</strong><em>${c==='A'?'♠':c==='K'?'♥':'♣'}</em></span>`
 }
 function renderRival(p){
-  let msg=p.left?'离开':p.out?'已出局':p.away?'暂离':p.n+' 张';
+  const msg=p.left?tr('离开','Left'):p.out?tr('已出局','Out'):p.away?tr('暂离','Away'):cardCount(p.n);
   return `<div class="rival ${p.out?'out':''} ${state.turn===p.id?'active':''}">
-    <div class="portrait seat${p.av}">${pet(p.av)}${state.turn===p.id?'<i>出牌中</i>':''}</div>
+    <div class="portrait seat${p.av}">${pet(p.av)}${state.turn===p.id?'<i>'+tr('出牌中','Playing')+'</i>':''}</div>
     <b>${esc(p.name)}</b><small>${msg}${p.out?'':' · 1/'+(6-p.safe)}</small></div>`;
+}
+function turnHint(s,me){
+  if(me.out)return tr('你已出局，观战中','You’re out. Spectating…');
+  if(s.turn!==me.id)return !me.n?tr('你已出完，等待本轮结束','Hand empty. Waiting for the deal…'):tr('轮到 '+label(s.turn)+' 出牌',label(s.turn)+'’s turn');
+  if(s.forced)return tr('只剩你有手牌，必须质疑','Only you have cards. Call the bluff!');
+  return s.last?tr('轮到你了，出牌或质疑','Your turn. Play or call the bluff.'):tr('你先出，选 1–3 张牌','You go first. Pick 1–3 cards.');
 }
 function board(){
   let s=state,me=mySeat(),mine=s.turn===me.id,last=s.last,playable=mine&&!s.forced;
   let rivals=s.players.filter(p=>p.id!==me.id);
   rivals.sort((a,b)=>(a.id-me.id+1000)%1000-(b.id-me.id+1000)%1000);
-  const caption=me.out?'你已出局，观战中':mine?s.forced?'只剩你有手牌，必须质疑':last?'轮到你了，出牌或质疑':'你先出，选 1–3 张牌':!me.n?'你已出完，等待本轮结束':'轮到 '+label(s.turn)+' 出牌';
   const backs=last?Array.from({length:last.n},()=>'<span class="back">'+icon('bone',32)+'</span>').join(''):'';
   return `<div class="board">
   <div class="rivals">${rivals.map(renderRival).join('')}</div>
-  <div class="felt"><div class="target">目标牌 <b>${s.face}</b></div>
-  ${last?`<div class="pile">${backs}</div><div class="claim">${label(last.id)} 说「${last.n} 张 ${s.face}」${last.seal?' ×2':''}</div>`:
-    `<div class="first">${icon('paw',44)}<b>${label(s.turn)} 先出</b></div>`}</div>
-  <div class="turn ${mine?'myturn':''}"><b>${caption}</b><span>${icon('time',17)}<span class="clock"></span></span></div>
-  <div class="myInfo">${pet(me.av)}<b>${esc(me.name)}</b><small>${me.out?'已出局':'厄运概率 1/'+(6-me.safe)}</small>
-  ${s.double&&!me.out?btn('boost',me.seal?(boost?'已加倍':'加倍'):'已用完','tag '+(boost?'pink':''),!playable||!me.seal):''}</div>
-  <div class="hand" id="hand">${s.hand.map((c,i)=>btn('select',card(c),'held '+(selected.includes(i)?'selected':''),!playable,`data-n="${i}" aria-label="第 ${i+1} 张，${c==='*'?'JOKER':c}" aria-pressed="${selected.includes(i)}"`)).join('')||'<p class="muted">本轮没有手牌</p>'}</div>
-  <div class="actions">${btn('check','质疑！','btn pink',!mine||!last)}${btn('play',selected.length?'出 '+selected.length+' 张 '+s.face:'出牌','btn yellow',!playable||!selected.length)}</div>
+  <div class="felt"><div class="target">${tr('目标牌','Target')} <b>${s.face}</b></div>
+  ${last?`<div class="pile">${backs}</div><div class="claim">${label(last.id)} ${tr('说「','claimed “')}${rankCount(last.n,s.face)}${tr('」','”')}${last.seal?' ×2':''}</div>`:
+    `<div class="first">${icon('paw',44)}<b>${label(s.turn)} ${tr('先出',mine?'go first':'goes first')}</b></div>`}</div>
+  <div class="turn ${mine?'myturn':''}"><b>${turnHint(s,me)}</b><span>${icon('time',17)}<span class="clock"></span></span></div>
+  <div class="myInfo">${pet(me.av)}<b>${esc(me.name)}</b><small>${me.out?tr('已出局','Out'):tr('厄运概率 1/','Risk 1/')+(6-me.safe)}</small>
+  ${s.double&&!me.out?btn('boost',me.seal?boostText(boost):tr('已用完','Used'),'tag '+(boost?'pink':''),!playable||!me.seal):''}</div>
+  <div class="hand" id="hand">${s.hand.map((c,i)=>btn('select',card(c),'held '+(selected.includes(i)?'selected':''),!playable,`data-n="${i}" aria-label="${tr('第 '+(i+1)+' 张，','Card '+(i+1)+', ')}${c==='*'?'JOKER':c}" aria-pressed="${selected.includes(i)}"`)).join('')||'<p class="muted">'+tr('本轮没有手牌','No cards left this round')+'</p>'}</div>
+  <div class="actions">${btn('check',tr('质疑！','Call bluff!'),'btn pink',!mine||!last)}${btn('play',playText(selected.length,s.face),'btn yellow',!playable||!selected.length)}</div>
   </div>`
 }
 function outcome(){
   const s=state,r=s.result,over=s.phase==='end',victor=player(s.winner);
-  let title=over?(s.winner===s.me?'你赢啦！':label(s.winner)+' 获胜！'):(r.lie?'抓到啦！':'说的是真话！');
+  const title=over?(s.winner===s.me?tr('你赢啦！','You win!'):label(s.winner)+tr(' 获胜！',' wins!')):(r.lie?tr('抓到啦！','Bluff caught!'):tr('说的是真话！','No bluff!'));
   const star=over?victor:player(r.lie?r.acc:r.prev);
+  const left=s.players.filter(p=>!p.out).length;
   return `<div class="outcome"><div class="cheer">${icon('star',38)}${pet(star?.av??0)}${icon('star',33)}</div>
     <h1>${title}</h1>
-    ${r?`<p>${label(r.acc)} 质疑${r.lie?'成功':'失败'} · 目标牌 <b>${s.face}</b></p>
+    ${r?`<p>${challengeText(label(r.acc),r.lie)} · ${tr('目标牌','Target')} <b>${s.face}</b></p>
     <div class="reveal">${r.cards.map(c=>card(c,c!==s.face&&c!=='*'?'wrong':'')).join('')}</div>
-    <p>${label(r.prev)} 出了 ${r.cards.length} 张牌</p><div class="ticket ${r.out?'danger':'fine'}">
-    <b>${label(r.loser)} ${r.out?'抽中厄运签，出局':'抽到平安签！'}</b>
+    <p>${playedText(label(r.prev),r.cards.length)}</p><div class="ticket ${r.out?'danger':'fine'}">
+    <b>${label(r.loser)} ${r.out?tr('抽中厄运签，出局','drew the unlucky stick. Out!'):tr('抽到平安签！',r.draws===2?'drew two safe sticks!':'drew a safe stick!')}</b>
     <div class="bones">${Array.from({length:6},(_,i)=>`<span class="${i<r.before?'used':i<r.before+r.draws?(r.out&&i===r.before+r.draws-1?'boom':'good'):''}">${r.out&&i===r.before+r.draws-1?'×':icon('bone',23)}</span>`).join('')}</div>
-    <small>${r.out?'剩余 '+s.players.filter(p=>!p.out).length+' 位玩家':'下次抽中厄运签的概率为 1/'+(6-player(r.loser).safe)}</small></div>`:'<p>其他牌友离开了牌桌。</p>'}
-    ${over?(link.info.mode==='solo'?btn('again','再来一局','btn yellow wide'):
-      btn('reset',s.me===s.host?'返回房间，再来一局':'等待房主再开一局','btn yellow wide',s.me!==s.host))+
-      btn('leaveNow','退出房间','minor')+(!adminHere()&&(lan||cloud)&&player(s.host).away?btn('take','接任房主','minor'):''):
-      btn('next','下一轮（<span class="clock"></span>）','btn yellow wide')}</div>`;
+    <small>${r.out?tr('剩余 '+left+' 位玩家',left+(left===1?' player left':' players left')):tr('下次抽中厄运签的概率为 1/','Risk on the next draw · 1/')+(6-player(r.loser).safe)}</small></div>`:'<p>'+tr('其他牌友离开了牌桌。','The other players left the table.')+'</p>'}
+    ${over?(link.info.mode==='solo'?btn('again',tr('再来一局','Play again'),'btn yellow wide'):
+      btn('reset',s.me===s.host?tr('返回房间，再来一局','Back to room'):tr('等待房主再开一局','Waiting for host…'),'btn yellow wide',s.me!==s.host))+
+      btn('leaveNow',tr('退出房间','Leave room'),'minor')+(!adminHere()&&(lan||cloud)&&player(s.host).away?btn('take',tr('接任房主','Become host'),'minor'):''):
+      btn('next',tr('下一轮（','Next round (')+'<span class="clock"></span>'+tr('）',')'),'btn yellow wide')}</div>`;
 }
 function adminHere(){return state.me===state.host}
 function render(){
@@ -182,12 +216,20 @@ function render(){
   if(!s){home();return}
   document.body.className='gaming phase-'+s.phase+(cloud?' online':'');
   const wait=s.phase==='lobby',solo=link.info.mode==='solo',drawing=!!(stageId&&s.result);
-  root.innerHTML=head(round('exit','back','退出房间')+(wait||drawing?'':round('log','cards','牌局记录')),wait?'':(solo?'练习 · ':'')+'第 '+s.round+' 轮',round('rules','book','玩法'))+
-    (wait?lobby():s.phase==='play'?board():drawing?drawPanel(s.result,player(s.result.loser)):outcome());
+  const nav=round('exit','back',tr('退出房间','Leave room'))+(wait||drawing?'':round('log','cards',tr('牌局记录','Game log')));
+  const mode=solo?'<span class="practiceLabel">'+tr('练习 · ','Practice · ')+'</span>':'';
+  const header=head(nav,wait?'':mode+tr('第 '+s.round+' 轮','Round '+s.round),round('rules','book',rulesTitle()));
+  if(drawing&&$('drawCup')?.dataset.stage===stageId){
+    // A language change must not restart the animation, its timers or its sound.
+    root.querySelector('header').outerHTML=header;
+    refreshDraw(s.result);
+    return;
+  }
+  root.innerHTML=header+(wait?lobby():s.phase==='play'?board():drawing?drawPanel(s.result,player(s.result.loser)):outcome());
   if(drawing)playDraw(s.result);
   tick();
 }
-function tick(){for(let c of document.querySelectorAll('.clock'))c.textContent=Math.max(0,Math.ceil((clock-Date.now())/1000))+'秒'}
+function tick(){for(let c of document.querySelectorAll('.clock'))c.textContent=Math.max(0,Math.ceil((clock-Date.now())/1000))+tr('秒','s')}
 function accept(v){
   if(!v||v.bye||!link)return;
   if(state&&v.rev<state.rev)return;
@@ -223,11 +265,6 @@ function stop(forget=true){
   link?.close();link=null;state=null;stageId='';selected=[];boost=false;busy=false;polling=false;errCount=0;
   hideSheet();clearHash();home()
 }
-function networkError(e){
-  const t=e.message||'';
-  if(/fetch|Load failed|NetworkError|abort|cancel/i.test(t))return '网络中断了，请检查连接';
-  return t.slice(0,70)||'连接失败，请重试'
-}
 const isClosed=e=>/失效|解散|不存在|已关闭|游戏已更新/.test(e.message);
 async function sync(){
   if(!state||!link||busy||polling||document.hidden)return;
@@ -238,12 +275,12 @@ async function sync(){
   catch(e){
     if(link!==conn)return;
     if(isClosed(e)){stop();toast(networkError(e));return}
-    if(++errCount%3===1)toast(retryAt.turn>Date.now()?networkError(e):'连接中断，正在重连…')
+    if(++errCount%3===1)toast(retryAt.turn>Date.now()?networkError(e):tr('连接中断，正在重连…','Connection lost. Reconnecting…'))
   }finally{if(conn===link){polling=false;planPoll()}}
 }
 async function enter(type,code){
   if(busy)return;
-  if(type==='join'&&!/^\d{6}$/.test(code||'')){toast('请输入 6 位房间号');return}
+  if(type==='join'&&!/^\d{6}$/.test(code||'')){toast(tr('请输入 6 位房间号','Enter a 6-digit room code.'));return}
   const old=getResume();
   if(type==='resume'&&!old){home();return}
   nick=($('nick')?.value||'').trim()||animals[av];cache.set('nick',nick);
@@ -252,7 +289,7 @@ async function enter(type,code){
   const info=returning?old:{code:code||genCode(),key:token(),mode};
   const conn=transport(info),attempt=++startKey;
   link=conn;busy=true;
-  popup('connecting',type==='practice'?'准备练习局':'正在入座…',`<div class="connect">${pet(av)}<p>${info.mode==='lan'?'正在连接牌桌':info.mode==='solo'?'正在洗牌':'正在连接好友牌桌'}</p></div>`);
+  popup('connecting',type==='practice'?tr('准备练习局','Practice game'):tr('正在入座…','Joining…'),`<div class="connect">${pet(av)}<p>${info.mode==='lan'?tr('正在连接牌桌','Connecting to the table…'):info.mode==='solo'?tr('正在洗牌','Shuffling…'):tr('正在连接好友牌桌','Connecting to friends…')}</p></div>`);
   try{
     let v=await conn.send({op:returning?'sync':type==='join'?'join':'create',name:nick,av});
     if(type==='practice'){
@@ -262,7 +299,7 @@ async function enter(type,code){
     if(attempt!==startKey)return;
     const assigned=v.players.find(p=>p.id===v.me);
     cache.set(prefix,info);clearHash();hideSheet();accept(v);
-    if(type==='join'&&assigned&&assigned.av!==av)toast('这个角色已入座，已换为 '+animals[assigned.av])
+    if(type==='join'&&assigned&&assigned.av!==av)toast(tr('这个角色已入座，已换为 ','Character taken. You’re now ')+animals[assigned.av])
   }catch(e){
     if(attempt!==startKey)return;
     conn.close();link=null;hideSheet();
@@ -288,11 +325,11 @@ async function act(op,fields={}){
   }finally{if(link===conn){busy=false;if(refresh)sync();else planPoll()}}
 }
 async function copy(value){
-  try{await navigator.clipboard.writeText(value);toast('已复制')}
+  try{await navigator.clipboard.writeText(value);toast(tr('已复制','Copied!'))}
   catch{
     const t=document.createElement('textarea');t.value=value;(dialog.open?dialog:document.body).append(t);t.select();t.setSelectionRange(0,t.value.length);
     let ok=false;try{ok=document.execCommand('copy')}catch{}t.remove();
-    if(ok)toast('已复制');else prompt('长按复制',value);
+    if(ok)toast(tr('已复制','Copied!'));else prompt(tr('长按复制','Press and hold to copy'),value);
   }
 }
 function cancel(){
@@ -316,7 +353,8 @@ document.addEventListener('click',async e=>{
   const op=el.dataset.op,n=Number(el.dataset.n);
   if(op!=='sound')tone(op==='select'?'card':'tap');
   switch(op){
-    case 'sound':sound=!sound;cache.set('sound',sound);tone();el.outerHTML=sndBtn();toast(sound?'音效已开启':'音效已关闭');break;
+    case 'language':switchLanguage();break;
+    case 'sound':sound=!sound;cache.set('sound',sound);tone();el.outerHTML=sndBtn();toast(sound?tr('音效已开启','Sound on'):tr('音效已关闭','Sound off'));break;
     case 'close':cancel();break;
     case 'avatar':{
       if(!nick.trim()||animals.includes(nick))nick=animals[n];av=n;
@@ -331,24 +369,24 @@ document.addEventListener('click',async e=>{
     case 'invite':shareSheet();break;
     case 'share':{
       const url=linkCode(state.code);
-      if(navigator.share){try{await navigator.share({title:'汪汪酒馆',text:'来玩吹牛牌！房间号 '+state.code,url})}catch(err){if(err.name!=='AbortError')copy(url)}}else copy(url);break}
+      if(navigator.share){try{await navigator.share({title:tr('汪汪酒馆','PuppyBluff'),text:tr('来玩吹牛牌！房间号 ','Join me for PuppyBluff! Room code ')+state.code,url})}catch(err){if(err.name!=='AbortError')copy(url)}}else copy(url);break}
     case 'copyLink':copy(linkCode(state.code));break;
     case 'copy':copy(state.code);break;
-    case 'remove':popup('remove','移除牌友？',`<p>将 ${playerName(n)} 移出这个房间。</p>${btn('kick','确定移除','btn pink wide',false,'data-n="'+n+'"')}`);break;
+    case 'remove':popup('remove',tr('移除牌友？','Remove player?'),`<p>${tr('将 '+playerName(n)+' 移出这个房间。','Remove '+playerName(n)+' from this room?')}</p>${btn('kick',tr('确定移除','Remove'),'btn pink wide',false,'data-n="'+n+'"')}`);break;
     case 'kick':hideSheet();act('remove',{id:n});break;
     case 'start':case 'bot':case 'double':case 'next':case 'reset':case 'check':case 'take':act(op);break;
     case 'again':stop();enter('practice');break;
     case 'select':{
       if(busy)return;
       if(selected.includes(n))selected=selected.filter(i=>i!==n);
-      else if(selected.length<3)selected.push(n);else {toast('每次最多出 3 张');return}
+      else if(selected.length<3)selected.push(n);else {toast(tr('每次最多出 3 张','Play up to 3 cards at once.'));return}
       el.classList.toggle('selected',selected.includes(n));el.setAttribute('aria-pressed',selected.includes(n));
-      const play=document.querySelector('[data-op="play"]');play.disabled=!selected.length;play.textContent=selected.length?'出 '+selected.length+' 张 '+state.face:'出牌';break}
-    case 'boost':boost=!boost;el.textContent=boost?'已加倍':'加倍';el.classList.toggle('pink',boost);break;
+      const play=document.querySelector('[data-op="play"]');play.disabled=!selected.length;play.textContent=playText(selected.length,state.face);break}
+    case 'boost':boost=!boost;el.textContent=boostText(boost);el.classList.toggle('pink',boost);break;
     case 'play':act('play',{cards:selected.slice(),seal:boost});break;
-    case 'exit':popup('exit','退出牌桌？',`<p>${link.info.mode==='host'?'房主退出后，这个房间会关闭。':state.phase==='lobby'?'你的座位会空出来。':'退出后将放弃本局。'}</p>${btn('leaveNow','确认退出','btn pink wide')}${btn('close','继续游戏','minor')}`);break;
+    case 'exit':popup('exit',tr('退出牌桌？','Leave the table?'),`<p>${link.info.mode==='host'?tr('房主退出后，这个房间会关闭。','As host, leaving will close this room.'):state.phase==='lobby'?tr('你的座位会空出来。','Your seat will be free for someone else.'):tr('退出后将放弃本局。','You’ll forfeit this game if you leave.')}</p>${btn('leaveNow',tr('确认退出','Leave room'),'btn pink wide')}${btn('close',tr('继续游戏','Keep playing'),'minor')}`);break;
     case 'leaveNow':hideSheet();act('leave');break;
-    case 'log':popup('log','牌局记录',`<div class="events">${state.log.map(m=>'<p>'+esc(m)+'</p>').join('')}</div>`);break;
+    case 'log':popup('log',tr('牌局记录','Game log'),`<div class="events">${state.log.map(m=>'<p>'+esc(formatLog(m))+'</p>').join('')}</div>`);break;
   }
 });
 setInterval(tick,250);

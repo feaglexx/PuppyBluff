@@ -5,7 +5,7 @@
 <h1 align="center">汪汪酒馆 · PuppyBluff</h1>
 
 <p align="center">
-  <a href="https://puppy-bluff-52.feaglewu.chatgpt.site/v1.3/"><img src="./buttons/play-zh.svg" alt="在线开局" height="34"></a>
+  <a href="https://puppy-bluff-52.feaglewu.chatgpt.site/v1.4/"><img src="./buttons/play-zh.svg" alt="在线开局" height="34"></a>
   &nbsp;
   <a href="../README.md"><img src="./buttons/en.svg" alt="English" height="34"></a>
 </p>
@@ -16,7 +16,7 @@
 
 | 目录或文件 | 用途 |
 | --- | --- |
-| [src/client/](../src/client/) | 手机界面、角色插画和抽签动画。[net.js](../src/client/net.js) 处理联机与重连，[poll.js](../src/client/poll.js) 调度状态同步，[qr.js](../src/client/qr.js) 生成房间邀请二维码。 |
+| [src/client/](../src/client/) | 手机界面、[中英文文案](../src/client/i18n.js)、角色插画和抽签动画。[net.js](../src/client/net.js) 处理联机与重连，[poll.js](../src/client/poll.js) 调度状态同步，[qr.js](../src/client/qr.js) 生成房间邀请二维码。 |
 | [src/engine.js](../src/engine.js) | 单人练习和联机对局共用的游戏规则，负责发牌、处理质疑，并为每位玩家生成各自可见的牌桌信息。 |
 | [src/server/](../src/server/) | Cloudflare Worker [按 IP 限流](../src/server/limits.ts)。[rooms.ts](../src/server/rooms.ts) 写入 D1 前核对房间版本号，避免多人同时入座时互相覆盖。[db/](../src/server/db/) 存放表结构和迁移脚本。 |
 | [src/app/](../src/app/) · [src/lib/](../src/lib/) | 页面布局、路由和托管环境适配。 |
@@ -27,7 +27,7 @@
 
 ## 手机联机入口
 
-用手机[打开汪汪酒馆](https://puppy-bluff-52.feaglewu.chatgpt.site/v1.3/)，无需登录、安装或连接同一个 Wi-Fi。想先自己试一局，可以点「单人练习」和电脑对战。
+用手机[打开汪汪酒馆](https://puppy-bluff-52.feaglewu.chatgpt.site/v1.4/)，无需登录、安装或连接同一个 Wi-Fi。默认显示中文，点右上角「EN」切换英文，点「中文」切回。浏览器会记住你的选择，同桌好友可以各自选择语言。想先自己试一局，可以点「单人练习」和电脑对战。
 
 1. **创建房间。** 房主选好角色和昵称，点「创建房间」。
 2. **邀请朋友。** 朋友可以扫房主屏幕上的二维码，或打开房主通过「分享房间」发来的链接。也可以从首页点「加入房间」，输入 6 位房间号。
