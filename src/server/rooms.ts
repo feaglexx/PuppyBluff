@@ -1,4 +1,4 @@
-import { makeTable } from './game.mjs';
+import { makeTable } from './generated/game.mjs';
 
 const lifetime = 3 * 60 * 60 * 1000;
 const actions = new Set(['create','join','sync','start','bot','double','play','check','next','reset','leave','take','remove']);

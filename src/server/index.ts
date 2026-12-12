@@ -1,7 +1,7 @@
 import { turn } from "./rooms";
-import version from "../VERSION?raw";
-import editions from "../versions.json";
-import game from "./current.html?raw";
+import version from "../../release/VERSION?raw";
+import editions from "../../release/versions.json";
+import game from "./generated/current.html?raw";
 
 import handler from "vinext/server/fetch-handler";
 import { runWithConnectorBinding } from "../lib/connector-context";

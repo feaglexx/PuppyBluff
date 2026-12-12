@@ -1,13 +1,13 @@
 <p align="center">
-  <img src="./assets/puppies.webp" width="180" alt="Mochi and Cookie playing cards">
+  <img src="./src/client/assets/puppies.webp" width="180" alt="Mochi and Cookie playing cards">
 </p>
 
 <h1 align="center">PuppyBluff</h1>
 
 <p align="center">
-  <a href="https://puppy-bluff-52.feaglewu.chatgpt.site/"><img src="./assets/readme/play-en.svg" alt="Play online" height="34"></a>
+  <a href="https://puppy-bluff-52.feaglewu.chatgpt.site/"><img src="./docs/buttons/play-en.svg" alt="Play online" height="34"></a>
   &nbsp;
-  <a href="./README.zh-CN.md"><img src="./assets/readme/zh-CN.svg" alt="简体中文" height="34"></a>
+  <a href="./docs/README.zh-CN.md"><img src="./docs/buttons/zh-CN.svg" alt="简体中文" height="34"></a>
 </p>
 
 PuppyBluff is a **bluffing card game for 2–4 players** that runs in a mobile browser. Friends scan a QR code to join the same table, each with a private hand on their own phone. A friend plays three cards face down and claims they’re all kings. Do you play along or call their bluff?
@@ -16,18 +16,14 @@ PuppyBluff is a **bluffing card game for 2–4 players** that runs in a mobile b
 
 | Path | What it does |
 | --- | --- |
-| [src/engine.js](src/engine.js) | Runs the same game rules in solo practice and online matches. It deals cards, resolves challenges and builds a separate view of the table for each player. |
-| [worker/](worker/) | A TypeScript Cloudflare Worker serves the game and handles turns. [rooms.ts](worker/rooms.ts) checks the room revision before writing to D1 so simultaneous joins cannot overwrite each other. |
-| [db/](db/) · [drizzle/](drizzle/) | Define the room schema and database migrations. Each row stores one table’s state, revision and expiry time. |
-| [src/](src/) | The mobile interface uses HTML, CSS and vanilla JavaScript. [ui.js](src/ui.js) handles the lobby and table, while [draw.js](src/draw.js) animates the losing player drawing a fortune stick after a challenge. |
-| [src/net.js](src/net.js) · [qr.js](src/qr.js) · [lan.cjs](src/lan.cjs) | Connect players, restore seats after a disconnect, generate QR codes and support local network play. |
-| [assets/](assets/) | Home screen artwork, README buttons and avatars for Mochi, Cookie, Wallaby and Devil. |
-| [app/](app/) · [lib/](lib/) | Provide the web app’s entry point, page layout and hosting integrations. |
-| [build.mjs](build.mjs) · [scripts/](scripts/) | Package the game and local launcher, generate the Worker’s copy of the rules and run the build and preview tools. |
-| [package.json](package.json) · [vite.config.ts](vite.config.ts) · [.openai/](.openai/) | Configure dependencies, project commands, Vite and hosting bindings. |
-| [test.mjs](test.mjs) · [test-online.mjs](test-online.mjs) | Simulate 600 games and test the online API with four clients, including simultaneous joins, hand privacy and consistent challenge results. |
-| [release/](release/) · [VERSION](VERSION) · [versions.json](versions.json) · [CHANGELOG.md](CHANGELOG.md) | Archive builds and track the current version, file checksums and release history. |
-| [LICENSE](LICENSE) · [ASSETS.md](ASSETS.md) | The MIT License covers the game code. All rights to the character artwork and logos are reserved. |
+| [src/client/](src/client/) | The mobile interface, illustrations and animations. [net.js](src/client/net.js) handles reconnection and [qr.js](src/client/qr.js) creates room invitations. |
+| [src/engine.js](src/engine.js) | Solo and multiplayer games share the same rules. The engine deals cards, resolves challenges and gives each player a private view of the table. |
+| [src/server/](src/server/) | The Cloudflare Worker handles online play. [rooms.ts](src/server/rooms.ts) checks revisions before writing to D1 so simultaneous joins cannot overwrite each other. [db/](src/server/db/) holds the schema and migrations. |
+| [src/app/](src/app/) · [src/lib/](src/lib/) | Page layout, routing and hosting integrations. |
+| [scripts/](scripts/) | [build-game.mjs](scripts/build-game.mjs) packages the mobile game and LAN launcher. [config/](scripts/config/) groups the framework and database settings. |
+| [tests/](tests/) | [Game tests](tests/game.test.mjs) simulate 600 matches. [Online tests](tests/online.mjs) check concurrent joins, hand privacy and challenge results across four clients. |
+| [release/](release/) | Archived builds, the [current version](release/VERSION) and [file checksums](release/versions.json). |
+| [docs/](docs/) | [Chinese README](docs/README.zh-CN.md), [release notes](docs/CHANGELOG.md) and [artwork terms](docs/ASSETS.md). The [MIT License](LICENSE) covers the game code. Character illustrations and logos are reserved. |
 
 ## Play online
 

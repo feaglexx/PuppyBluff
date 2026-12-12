@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {randomBytes,randomInt} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-const v=readFileSync('VERSION','utf8').trim();
+const v=readFileSync('release/VERSION','utf8').trim();
 const base=new URL('/'+v+'/',process.argv[2]||'http://127.0.0.1:8787');
 const code=String(randomInt(100000,1000000));
 const keys=Array.from({length:5},()=>randomBytes(16).toString('hex'));
@@ -20,7 +20,7 @@ async function ok(i,op,data){
   if(r.players)assert(r.players.every(p=>!('cards' in p||'key' in p)));
   return r
 }
-const registry = JSON.parse(readFileSync('versions.json','utf8'));
+const registry = JSON.parse(readFileSync('release/versions.json','utf8'));
 const paths = ['/', '/index.html', '/default-v1.0.html', '/'+v, '/'+v+'/index.html'];
 for (const ver of Object.keys(registry)) {
   if (ver !== v) paths.push('/'+ver+'/', '/'+ver+'/index.html');

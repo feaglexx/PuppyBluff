@@ -1,6 +1,5 @@
 * text=auto eol=lf
 *.webp binary
-release/** linguist-generated=true
-worker/current.html linguist-generated=true
-worker/game.mjs linguist-generated=true
-drizzle/meta/** linguist-generated=true
+release/v*/** linguist-generated=true
+src/server/generated/** linguist-generated=true
+src/server/db/migrations/meta/** linguist-generated=true

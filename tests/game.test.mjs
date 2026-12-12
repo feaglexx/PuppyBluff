@@ -5,8 +5,8 @@ import {createRequire} from 'node:module';
 import vm from 'node:vm';
 import {EventEmitter} from 'node:events';
 import {webcrypto} from 'node:crypto';
-const v=read('VERSION','utf8').trim();
-const {respond,page}=createRequire(import.meta.url)('./release/'+v+'/lan.cjs');
+const v=read('release/VERSION','utf8').trim();
+const {respond,page}=createRequire(import.meta.url)('../release/'+v+'/lan.cjs');
 const code='789012',keys=Array.from({length:7},(_,i)=>('a'+i).repeat(16));
 const names=['Mochi','Cookie','Wallaby','Devil'];
 const create=vm.runInNewContext('('+read('src/engine.js','utf8')+')',{crypto:webcrypto});
@@ -95,7 +95,7 @@ test('600 局模拟，两至四位真人客户端，含加倍、超时、复局�
 });
 test('Mac 启动器内嵌的页面和网页单文件保持一致',()=>{
   const html=read('release/'+v+'/PuppyBluff-'+v+'.html','utf8');assert.equal(page.toString(),html.replace('content="internet"','content="local"'));
-  assert.equal(read('worker/current.html','utf8'),html.replace('content="internet"','content="cloud"'));
+  assert.equal(read('src/server/generated/current.html','utf8'),html.replace('content="internet"','content="cloud"'));
   assert.equal((html.match(/data:image\/webp;base64/g)||[]).length,2)
 });
 const pages=new Map();

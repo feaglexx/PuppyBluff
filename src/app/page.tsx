@@ -1,3 +1,3 @@
 import { redirect } from "next/navigation";
-import version from "../VERSION?raw";
+import version from "../../release/VERSION?raw";
 export default function Home(){ redirect('/'+version.trim()+'/') }
