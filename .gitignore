@@ -1,12 +1,5 @@
-/release/*/lan.cjs
-.DS_Store
-*.tar.gz
-*.zip
-node_modules/
-.env
-
 # Dependencies
-/node_modules/
+node_modules/
 /.pnp
 .pnp.*
 # Keep authored Yarn tooling if the project adopts Yarn.
@@ -17,6 +10,7 @@ node_modules/
 !/.yarn/versions/
 
 # Generated builds and framework state
+/release/*/lan.cjs
 /dist/
 /.next/
 /.vinext/
@@ -27,16 +21,59 @@ next-env.d.ts
 # Test output
 /coverage/
 
-# Package-manager logs
+# Runtime and package-manager logs, including rotated files
+logs/
+*.log
+*.log.*
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# Local environment and keys
+# Local environment, SSH identities and key stores
 .env*
 .dev.vars*
+.ssh/
+id_rsa
+id_dsa
+id_ecdsa
+id_ecdsa_sk
+id_ed25519
+id_ed25519_sk
 *.pem
+*.key
+*.p12
+*.pfx
+*.ppk
+*.jks
+
+# Local SQLite/D1 databases, journals and backups
+*.db
+*.db-*
+*.db.gz
+*.db3
+*.db3-*
+*.db3.gz
+*.sqlite
+*.sqlite-*
+*.sqlite.gz
+*.sqlite3
+*.sqlite3-*
+*.sqlite3.gz
+backup/
+backups/
+dumps/
+*.bak
+*.bak.*
+*.backup
+*.backup.*
+*.dump
+*.dump.*
+
+# SQL exports are private. Keep the project's migration scripts in Git.
+*.sql
+*.sql.*
+!/src/server/db/migrations/**/*.sql
 
 # Checkout-local tool state
 /.wrangler/
@@ -47,6 +84,8 @@ yarn-error.log*
 /.codex/
 /outputs/
 /work/
+*.tar.gz
+*.zip
 
 # OS metadata
 .DS_Store
