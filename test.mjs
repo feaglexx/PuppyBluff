@@ -1,0 +1,184 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync as read} from 'node:fs';
+import {createRequire} from 'node:module';
+import vm from 'node:vm';
+import {EventEmitter} from 'node:events';
+import {webcrypto} from 'node:crypto';
+const v=read('VERSION','utf8').trim();
+const {respond,page}=createRequire(import.meta.url)('./release/'+v+'/lan.cjs');
+const code='789012',keys=Array.from({length:7},(_,i)=>('a'+i).repeat(16));
+const names=['Mochi','Cookie','Wallaby','Devil'];
+const create=vm.runInNewContext('('+read('src/engine.js','utf8')+')',{crypto:webcrypto});
+function setup(n,code='321456'){
+  let room=create(),time=1000;
+  const q=(i,op,more={})=>room.exchange({key:keys[i],code,op,name:names[i]||'Fifth',av:i,rev:room.snapshot()?.rev,...more},time);
+  q(0,'create');for(let i=1;i<n;i++)q(i,'join');
+  return {q,g:()=>room.snapshot(),advance:t=>time+=t};
+}
+test('席位权限、重连与手牌保密',()=>{
+  const {g,q}=setup(4);
+  assert.throws(()=>q(4,'join'),/已满/);
+  assert.throws(()=>q(1,'start'),/房主/);
+  let s=q(0,'start');
+  assert.equal(q(3,'join').me,3);
+  let a=s.turn,b=(a+1)%4;
+  assert.throws(()=>q(b,'play',{cards:[1]}),/没轮到/);
+  assert.throws(()=>q(a,'check'),/首家/);
+  for(const cards of [[1,1],[9],[],[1,2,3,4],['2'],[1.1],[-1]])assert.throws(()=>q(a,'play',{cards}),/请选/);
+  q(a,'play',{cards:[0]});
+  s=q(b,'sync');assert.equal(s.last.n,1);assert(!('cards' in s.last));assert.equal(s.hand.length,5);
+  assert(s.players.every(p=>!('key' in p)&&!('cards' in p)));assert(!JSON.stringify(s).includes(keys[0]));
+  assert.throws(()=>q(b,'check',{rev:1}),/更新/);
+  assert.equal(q(b,'check').result.cards.length,1);
+  assert.equal(g().round,1)
+});
+test('最后一手强制质疑、真假牌和万能牌判定',()=>{
+  for(let face of ['A','Q','K','*']){
+    const {g,q}=setup(2);let a=q(0,'start').turn,b=1-a;
+    g().face='Q';g().players[a].cards=['A','K','K','Q',face];g().players[b].safe=5;
+    q(a,'play',{cards:[0,1,2]});q(b,'play',{cards:[1]});q(a,'play',{cards:[0,1]});
+    assert(q(b,'sync').forced);assert.throws(()=>q(b,'play',{cards:[0]}),/必须/);
+    let r=q(b,'check');assert.equal(r.result.lie,!['*','Q'].includes(face));
+    if(!r.result.lie){assert.equal(r.winner,a);assert.equal(r.phase,'end')}
+  }
+});
+test('房主离开、托管和接管房间',()=>{
+  let {q,g,advance}=setup(4);
+  q(0,'leave');assert.equal(q(1,'sync').host,1);
+  q(1,'bot');assert.equal(g().players.length,4);advance(40000);
+  q(2,'take');q(2,'start');let rev=g().rev;advance(60000);assert(q(2,'sync').rev>rev);
+  q(1,'leave');q(2,'leave');q(3,'leave');assert.equal(g(),null)
+});
+test('600 局模拟，两至四位真人客户端，含加倍、超时、复局和退出',()=>{
+  let stats={rounds:0,moves:0,calls:0,mandatory:0,double:0};
+  for(let n=2;n<=4;n++)for(let sim=0;sim<200;sim++){
+    let id=String(100000+n*1000+sim),t=1000,rev;
+    const request=(i,op,extra={})=>{
+      const s=respond({name:names[i],av:i,key:keys[i],op,code:id,rev,...extra},t);
+      rev=s.rev;return s
+    };
+    let s=request(0,'create');for(let i=1;i<n;i++)s=request(i,'join');
+    if(sim%2===0)s=request(0,'double');
+    s=request(0,'start');let count=0;
+    while(s.phase!=='end'){
+      assert(++count<500);assert(s.round<=6*n);assert(s.players.every(p=>p.safe<=5&&p.n<=5&&p.n>=0));
+      if(s.phase==='show'){
+        assert(s.result);s=request(0,'next');continue
+      }
+      let k=s.turn;s=request(k,'sync');const me=s.players.find(p=>p.id===k);
+      assert(s.hand.length>0&&!me.out);assert.equal(s.hand.length,me.n);
+      if(!s.last){
+        stats.rounds++;let deck=[];
+        for(let i=0;i<n;i++)deck.push(...request(i,'sync').hand);
+        assert.equal(deck.length,s.players.filter(p=>!p.out).length*5);
+        for(let c of ['A','K','Q','*'])assert(deck.filter(x=>x===c).length<=(c==='*'?2:6));
+      }
+      if(count%19===0){t+=60000;s=request(k,'sync');continue}
+      if(s.forced||(s.last&&Math.random()<.25)){
+        if(s.forced)stats.mandatory++;
+        s=request(k,'check');stats.calls++;
+        assert.equal(s.result.lie,s.result.cards.some(c=>c!==s.face&&c!=='*'));
+        assert.equal(s.result.loser,s.result.lie?s.last.id:k);
+        if(s.last.seal){stats.double++;assert(s.result.draws===2||s.result.out)}
+      }else{
+        const cards=[0,1,2].slice(0,Math.min(me.n,1+Math.floor(Math.random()*3)));
+        s=request(k,'play',{cards,seal:s.double&&me.seal&&Math.random()<.35});stats.moves++
+      }
+    }
+    assert.equal(s.players.filter(p=>!p.out).length,1);
+    assert(!s.players.find(p=>p.id===s.winner).out);
+    assert.equal(request(0,'reset').phase,'lobby');
+    for(let j=0;j<n;j++)request(j,'leave');
+  }
+  console.log(stats)
+});
+test('Mac 启动器内嵌的页面和网页单文件保持一致',()=>{
+  const html=read('dist/'+v+'/index.html','utf8');assert.equal(page.toString(),html.replace('content="internet"','content="local"'));
+  assert.equal(read('release/'+v+'/PuppyBluff-'+v+'.html','utf8'),html);
+  assert.equal((html.match(/data:image\/webp;base64/g)||[]).length,2)
+});
+const pages=new Map();
+function newClient(html,peer){
+  let context;
+  const body={append(){},className:''},el=()=>({innerHTML:'',style:{},className:'',classList:{toggle(){}},addEventListener(){},showModal(){this.open=true},close(){this.open=false},focus(){},append(){}});
+  const elements={main:el(),decoration:el(),toast:el(),modal:el(),brand:el()},storage=new Map();
+  const document={getElementById:id=>elements[id],addEventListener(){},querySelectorAll(){return []},body,querySelector(s){return {content:html.includes('content="local"')?'local':'internet'}}};
+  let href='https://game.example/'+v+'/';
+  context={console,crypto:webcrypto,document,location:{href,pathname:'/',hash:''},performance,history:{replaceState(){}},setInterval(){},setTimeout,clearTimeout,TextEncoder,AbortController,addEventListener(){},Peer:peer,
+    localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
+    fetch:async(_,o)=>({ok:true,json:async()=>respond(JSON.parse(o.body))})};
+  context.window=context;vm.createContext(context);
+  const run=x=>vm.runInContext(x,context);
+  run(html.match(/<script>([\s\S]+)<\/script>/)[1]);
+  assert(elements.main.innerHTML.includes('创建房间'));
+  return run;
+}
+class MockPeer extends EventEmitter{
+  constructor(id){super();this.id=id??Math.random();pages.set(this.id,this);queueMicrotask(()=>{this.open=true;this.emit('open')})}
+  connect(id){
+    const a=new EventEmitter(),b=new EventEmitter();
+    for(const [one,two] of [[a,b],[b,a]]){
+      one.send=x=>queueMicrotask(()=>two.emit('data',JSON.parse(JSON.stringify(x))));
+      one.close=()=>{one.open=false;two.open=false;one.emit('close');two.emit('close')}
+    }
+    queueMicrotask(()=>{pages.get(id).emit('connection',b);a.open=b.open=true;a.emit('open');b.emit('open')});return a;
+  }
+  destroy(){pages.delete(this.id);this.destroyed=true}
+}
+for(const kind of ['lan','peer'])test(kind+' 四个隔离页面的房间协议与界面流程（模拟传输）',async()=>{
+  const html=kind==='lan'?page.toString():read('dist/'+v+'/index.html','utf8');
+  const clients=names.map((name,i)=>{let run=newClient(html,MockPeer);run('nick=animals['+i+'];av='+i);return run});
+  const host=clients[0];await host("enter('create')");const code=host('state.code');
+  for(let i=1;i<4;i++)await clients[i]("enter('join','"+code+"')");
+  await host('sync()');assert.equal(host('state.players.length'),4);
+  host('shareSheet();hideSheet();ruleSheet();hideSheet()');
+  await host("act('start')");
+  let count=0;
+  while(++count<130){
+    await Promise.all(clients.map(c=>c('sync()')));
+    const phase=host('state.phase');for(let c of clients)assert.equal(c('state.phase'),phase);
+    assert(clients.every(c=>!c('root.innerHTML.includes("undefined")')));
+    if(phase==='end')break;
+    if(phase==='show'){await host("act('next')");continue}
+    const active=clients[host('state.turn')];
+    if(active('state.last'))await active("act('check')");
+    else await active("act('play',{cards:[0,1]})");
+  }
+  assert.equal(host('state.phase'),'end');await host("act('reset')");assert.equal(host('state.phase'),'lobby');
+  for(let c of clients.reverse())c('stop()');
+});
+test('离线练习能直接进入牌局',async()=>{
+  const run=newClient(page.toString(),null);await run("enter('practice')");
+  assert.equal(run('state.phase'),'play');assert(run('state.players[1].bot'));run('stop()')
+});
+test('启动器处理首页、扫码房间和请求来源（模拟 HTTP 接口）',()=>{
+  const cmd=read('release/'+v+'/PuppyBluff-'+v+'.command','utf8');
+  const script=cmd.split("<<'PUPPY_GAME'\n")[1].split('\nPUPPY_GAME')[0];
+  const loader=createRequire(import.meta.url);
+  let serveURL,handler;
+  vm.runInNewContext(script,{
+    module:{exports:{}},Buffer,process:{platform:'darwin'},setInterval(){return {unref(){}}},
+    console:{log(){},error(){assert.fail('启动失败')}},
+    require:(m)=>{
+      if(m==='node:os')return {networkInterfaces:()=>({en0:[{address:'192.168.1.12',family:'IPv4'}]})};
+      if(m==='node:child_process')return {execFile:(_,a)=>{serveURL=new URL(a[0])}};
+      if(m==='node:http')return {createServer(fn){handler=fn;return {on(){},listen(_p,ip,cb){assert.equal(ip,'192.168.1.12');cb()},address(){return {port:9012}}}}};
+      return loader(m);
+    }
+  });
+  assert.equal(serveURL.hash,'#scan');
+  assert(serveURL.pathname.startsWith('/'+v+'/'));
+  function hit(q,origin){
+    const req=Object.assign(new EventEmitter(),{url:serveURL.pathname+(q?'turn':''),method:q?'POST':'GET',headers:{host:serveURL.host,origin,'content-type':'application/json'},setEncoding(){}});
+    let r={};handler(req,{writeHead(status){r.status=status},end(d){r.out=d}});
+    if(q){req.emit('data',JSON.stringify(q));req.emit('end')}
+    return r
+  }
+  assert.equal(hit().out.toString(),page.toString());
+  assert.equal(hit({},'https://other.example').status,403);
+  const send=(i,op,rev)=>JSON.parse(hit({op,code,key:keys[i],av:i,name:names[i],rev},serveURL.origin).out);
+  send(0,'create');let s=send(1,'join');
+  s=send(0,'start',s.rev);assert.equal(s.hand.length,5);assert.equal(s.players.length,2);
+  assert(!JSON.stringify(s).includes(keys[1]))
+});

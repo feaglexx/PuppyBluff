@@ -1,0 +1,7 @@
+/release/*/lan.cjs
+.DS_Store
+*.tar.gz
+*.zip
+node_modules/
+.env
+
