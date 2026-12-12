@@ -34,6 +34,20 @@ function verified(data,code){
       data.hand.length>5||[...data.hand,...(data.result?.cards||[])].some(c=>!['A','K','Q','*'].includes(c)))throw Error('房间数据无效');
   return data
 }
+// Cooldowns are shared by all attempts on this page. A create/join limit
+// never pauses an existing seat's gameplay.
+const retryAt={turn:0, create:0, join:0};
+async function onlineReply(response,op){
+  const data=await response.json().catch(()=>null);
+  if(response.status===429){
+    const seconds=Math.max(1,Number(response.headers.get('Retry-After'))||data?.retryAfter||1);
+    const scope=['create','join'].includes(op)&&data?.scope===op?op:'turn';
+    retryAt[scope]=Math.max(retryAt[scope],Date.now()+seconds*1000);
+  }
+  if(typeof data?.error==='string')throw Error(data.error);
+  if(!response.ok||!data)throw Error('牌桌暂时无法连接，请重试');
+  return data;
+}
 function transport(info) {
   const {code,key,mode}=info;
   const host=mode==='host',solo=mode==='solo',useLAN=mode==='lan'||mode==='cloud',remote=mode==='guest';
@@ -112,10 +126,15 @@ function transport(info) {
     const q={...action,key,code};
     if(closed)throw Error('已退出');
     if(useLAN){
+      if(cloud){
+        const wait=Math.max(retryAt.turn,retryAt[q.op]||0)-Date.now();
+        if(wait>0)throw Error('请求过于频繁，请在 '+Math.ceil(wait/1000)+' 秒后重试');
+      }
       const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8500);
       try{
         let resp=await fetch(cloud?'/@@VER@@/turn':'./turn',{method:'POST',body:JSON.stringify(q),headers:{'Content-Type':'application/json'},signal:controller.signal,cache:'no-store'});
-        if(!resp.ok)throw Error(cloud?'牌桌暂时无法连接，请重试':'请检查局域网连接');
+        if(cloud)return verified(await onlineReply(resp,q.op),code);
+        if(!resp.ok)throw Error('请检查局域网连接');
         const data=await resp.json();
         if(data.error)throw Error(data.error);
         return verified(data,code);

@@ -101,15 +101,15 @@ test('Mac 启动器内嵌的页面和网页单文件保持一致',()=>{
 const pages=new Map();
 let clientTime=Date.now();
 const fakeDate=class extends Date{static now(){return clientTime}};
-function newClient(html,peer){
+function newClient(html,peer,overrides={}){
   let context;
   const body={append(){},className:''},el=()=>({innerHTML:'',style:{},className:'',classList:{toggle(){}},addEventListener(){},showModal(){this.open=true},close(){this.open=false},focus(){},append(){}});
   const elements={main:el(),decoration:el(),toast:el(),modal:el(),brand:el()},storage=new Map();
-  const document={getElementById:id=>elements[id],addEventListener(){},querySelectorAll(){return []},body,querySelector(s){return {content:html.includes('content="local"')?'local':'internet'}}};
+  const document={getElementById:id=>elements[id],addEventListener(){},querySelectorAll(){return []},body,querySelector(s){return {content:html.match(/name="match" content="(\w+)"/)[1]}}};
   let href='https://game.example/'+v+'/';
-  context={console,Date:fakeDate,crypto:webcrypto,document,location:{href,pathname:'/',hash:''},performance,history:{replaceState(){}},setInterval(){},setTimeout,clearTimeout,TextEncoder,AbortController,addEventListener(){},Peer:peer,
+  context={console,Date:fakeDate,crypto:webcrypto,document,location:new URL(href),URLSearchParams,performance,history:{replaceState(){}},setInterval(){},setTimeout,clearTimeout,TextEncoder,AbortController,addEventListener(){},Peer:peer,
     localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
-    fetch:async(_,o)=>({ok:true,json:async()=>respond(JSON.parse(o.body),clientTime)})};
+    fetch:async(_,o)=>({ok:true,json:async()=>respond(JSON.parse(o.body),clientTime)}),...overrides};
   context.window=context;vm.createContext(context);
   const run=x=>vm.runInContext(x,context);
   run(html.match(/<script>([\s\S]+)<\/script>/)[1]);
@@ -204,4 +204,91 @@ test('JOKER 算真牌，加倍抽签逐根判定，翻签前不可跳过',()=>{
     assert.throws(()=>send(0,'next',{},5000+s.drawLeft-1),/等签/);
     assert.equal(send(0,'next',{},5000+s.drawLeft+1).round,2)
   }
+});
+
+test('公网大厅空闲 10 分钟，四台手机的定时同步从 2180 次降至 492 次（零延迟模拟）',async()=>{
+  const html=read('src/server/generated/current.html','utf8');
+  const timers=new Map();
+  let serial=0, requests=0;
+  const clients=names.map((name,i)=>{
+    const run=newClient(html,null,{
+      setTimeout(fn,ms){timers.set(++serial,{fn,at:clientTime+ms});return serial},
+      clearTimeout(id){timers.delete(id)},
+      fetch:async(path,opts)=>{
+        assert.equal(path,'/'+v+'/turn');
+        requests++;
+        return {ok:true,status:200,json:async()=>respond(JSON.parse(opts.body),clientTime)};
+      }
+    });
+    run('nick=animals['+i+'];av='+i);
+    return run;
+  });
+  const host=clients[0];
+  try{
+    await host("enter('create')");
+    for(const client of clients.slice(1))await client("enter('join','"+host('state.code')+"')");
+    // All seats start at the same revision. Do not count admission or catch-up.
+    for(const client of clients.slice(0,-1))await client('sync()');
+    assert(clients.every(c=>c('state.players.length')===4));
+    requests=0;
+    const end=clientTime+600_000;
+    while(true){
+      assert.equal(timers.size,4);
+      const [id,{fn,at}]=[...timers].sort((a,b)=>a[1].at-b[1].at)[0];
+      if(at>end)break;
+      timers.delete(id);clientTime=at;
+      await fn();
+    }
+    assert.equal(requests,492);
+    assert.equal(4*Math.floor(600_000/1100),2180);
+    host('document.hidden=true;resumePolling()');
+    assert.equal(timers.size,3);
+    await host('document.hidden=false;sync()');
+    assert.equal(requests,493);
+    await host("act('double')");
+    assert.equal(requests,494); // Action response already includes the latest state.
+    assert.equal(timers.get(host('pollTimer')).at-clientTime,1500);
+    for(const client of clients.slice().reverse())await client("act('leave')");
+    assert.equal(timers.size,0);
+  }finally{for(const client of clients)client('stop()')}
+});
+
+test('公网同步尊重 Retry-After，连续错误退避，恢复时加速，到期清空重连座位',async()=>{
+  const html=read('src/server/generated/current.html','utf8');
+  let requests=0, fail=false;
+  const run=newClient(html,null,{Response,
+    fetch:async(_,o)=>{
+      requests++;
+      if(fail==='limited')return Response.json({error:'请求过于频繁',scope:'turn'},{status:429,headers:{'Retry-After':'7'}});
+      if(fail==='expired')return Response.json({error:'房间已关闭',code:'ROOM_CLOSED'});
+      if(fail)throw Error('NetworkError');
+      return Response.json(respond(JSON.parse(o.body),clientTime));
+    }
+  });
+  try{
+    await run("enter('create')");
+    fail='limited';await run('sync()');
+    assert.equal(run('retryAt.turn-Date.now()'),7000);
+    await run('sync()');assert.equal(requests,2);
+    clientTime+=7000;
+    fail=true;await run('sync()');
+    assert.equal(run('errCount'),2);
+    assert.equal(run('pollDelay(state,unchanged,errCount)'),4000);
+    assert.equal(run('pollDelay(state,unchanged,18)'),16000);
+    fail=false;await run('sync()');
+    assert.equal(run('errCount'),0);
+    fail='expired';await run('sync()');
+    assert.equal(run('state'),null);
+    assert.equal(run('getResume()'),null);
+    assert(run('root.innerHTML.includes("创建房间")'));
+  }finally{run('stop()')}
+});
+
+test('轮到自己时减速，接近回合截止时间时及时同步',()=>{
+  const run=newClient(read('src/server/generated/current.html','utf8'),null);
+  assert.equal(run("pollDelay({phase:'play',turn:0,me:0,leftMs:52000},0,0)"),3500);
+  assert.equal(run("pollDelay({phase:'play',turn:1,me:0,leftMs:52000},0,0)"),1100);
+  assert.equal(run("pollDelay({phase:'play',turn:1,me:0,leftMs:350},8,0)"),400);
+  assert.equal(run("pollDelay({phase:'show',drawLeft:1200,leftMs:7500},0,0)"),1250);
+  assert.equal(run("pollDelay({phase:'end'},0,0)"),5000);
 });

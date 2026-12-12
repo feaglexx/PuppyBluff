@@ -1,13 +1,13 @@
 {
   "name": "puppy-bluff",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "engines": {
     "node": ">=22.13.0"
   },
   "scripts": {
     "build:game": "node scripts/build-game.mjs",
-    "test": "npm run build:game && node --test tests/game.test.mjs",
+    "test": "npm run build:game && node --experimental-strip-types --test tests/*.test.mjs",
     "typecheck": "tsc --noEmit",
     "test:online": "node tests/online.mjs",
     "install:ci": "node scripts/install-ci.mjs",

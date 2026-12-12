@@ -1,3 +1,4 @@
+import { checkBurst } from "./limits";
 import { turn } from "./rooms";
 import version from "../../release/VERSION?raw";
 import editions from "../../release/versions.json";
@@ -16,13 +17,15 @@ const worker = {
     const path = url.pathname;
     const route = /^\/(v[0-9]+(?:\.[0-9]+){1,2})(?:\/(index\.html|turn)?)?$/.exec(path);
     const known = route && (route[1] === latest || Object.hasOwn(editions, route[1]));
+    const busy = checkBurst(request, known && route[2] === "turn" ? "turn" : "page");
+    if (busy) return busy;
     if (known && route[2] === "turn") {
       if (route[1] !== latest) {
         return Response.json({error: "游戏已更新，请刷新页面后重新开房"}, {
           headers: {"cache-control": "no-store"}
         });
       }
-      return turn(request, env.DB, ctx, latest);
+      return turn(request, env.DB, latest, env.PUPPY_RATE_KEY);
     }
     if (known || path === "/" || path === "/index.html" || path === "/default-v1.0.html") {
       if (request.method !== "GET" && request.method !== "HEAD") {

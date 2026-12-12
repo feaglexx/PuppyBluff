@@ -91,7 +91,7 @@ function ruleSheet(){
     <p><b>质疑</b>　你可以不出牌，改为翻开上家刚打的牌。有一张不符，上家就输。全是目标牌或 JOKER，质疑的人就输。出完手牌可暂时跳过。只剩你有牌时，必须质疑。</p>
     <p><b>抽签</b>　每人有 6 根签，其中 1 根是厄运签。输家抽签，抽中厄运签就出局，平安签用过不放回。每次质疑后重新发牌，最后留下的人获胜。</p>
     <p><b>可选加倍</b>　房主开启后，每人每局可用一次。如果这手被质疑，输家连抽两次，抽中厄运就停。</p>
-    <p class="muted">每回合 55 秒，超时由电脑代打一手。${cloud?'创建房间后，朋友用手机扫二维码或点邀请链接即可入座。':lan?'同一 Wi-Fi 下游戏，请保持电脑运行。':'联机时房主需保持页面在前台。'} 刷新后可用原浏览器恢复座位。</p>
+    <p class="muted">每回合 55 秒，超时由电脑代打一手。${cloud?'扫码或点邀请链接即可入座。连续 15 分钟无人操作，房间会自动关闭。':lan?'同一 Wi-Fi 下游戏，请保持电脑运行。':'联机时房主需保持页面在前台。'} 刷新后可用原浏览器恢复座位。</p>
     </div>${btn('close','懂了！','btn yellow wide')}`)
 }
 function joinSheet(){
@@ -193,6 +193,7 @@ function accept(v){
   if(state&&v.rev<state.rev)return;
   const old=state;clock=Date.now()+v.leftMs;errCount=0;
   const changed=!old||v.rev!==old.rev||v.players.some((p,i)=>old.players[i]?.away!==p.away);
+  unchanged=changed?0:unchanged+1;
   state=v;
   if(!v.result)stageId='';
   if(!changed)return;
@@ -213,6 +214,7 @@ function accept(v){
 }
 function clearHash(){try{history.replaceState({},'',cloud?'/@@VER@@/':location.pathname+location.search)}catch{location.hash=''}}
 function stop(forget=true){
+  clearTimeout(pollTimer);unchanged=0;
   startKey++;const info=link?.info;
   if(forget&&info){
     if(getResume()?.key===info.key)cache.set(prefix,null);
@@ -226,15 +228,18 @@ function networkError(e){
   if(/fetch|Load failed|NetworkError|abort|cancel/i.test(t))return '网络中断了，请检查连接';
   return t.slice(0,70)||'连接失败，请重试'
 }
+const isClosed=e=>/失效|解散|不存在|已关闭|游戏已更新/.test(e.message);
 async function sync(){
   if(!state||!link||busy||polling||document.hidden)return;
+  clearTimeout(pollTimer);
+  if(link.info.mode==='cloud' && retryAt.turn>Date.now()){planPoll();return}
   const conn=link;polling=true;
   try{const v=await conn.send({op:'sync'});if(link===conn)accept(v)}
   catch(e){
     if(link!==conn)return;
-    if(/失效|解散|不存在/.test(e.message)){stop();toast(networkError(e));return}
-    if(++errCount%3===1)toast('连接中断，正在重连…')
-  }finally{if(conn===link)polling=false}
+    if(isClosed(e)){stop();toast(networkError(e));return}
+    if(++errCount%3===1)toast(retryAt.turn>Date.now()?networkError(e):'连接中断，正在重连…')
+  }finally{if(conn===link){polling=false;planPoll()}}
 }
 async function enter(type,code){
   if(busy)return;
@@ -261,20 +266,26 @@ async function enter(type,code){
   }catch(e){
     if(attempt!==startKey)return;
     conn.close();link=null;hideSheet();
-    if(returning&&/不存在|失效|解散/.test(e.message))cache.set(prefix,null);
+    if(returning&&isClosed(e))cache.set(prefix,null);
     home();toast(networkError(e),4200)
-  }finally{if(attempt===startKey)busy=false}
+  }finally{if(attempt===startKey){busy=false;planPoll()}}
 }
 async function act(op,fields={}){
   if(!state||!link||busy)return;
-  let conn=link;busy=true;
+  const conn=link;busy=true;let refresh=false;
+  clearTimeout(pollTimer);
   try{
     const v=await conn.send({op,rev:state.rev,...fields});
     if(link!==conn)return;
     if(v.bye){stop();return}
     accept(v)
-  }catch(e){if(link===conn){if(op==='leave')stop();else toast(networkError(e))}}
-  finally{if(link===conn){busy=false;sync()}}
+  }catch(e){
+    if(link===conn){
+      if(op==='leave'||isClosed(e))stop();
+      if(op!=='leave')toast(networkError(e));
+      refresh=true;
+    }
+  }finally{if(link===conn){busy=false;if(refresh)sync();else planPoll()}}
 }
 async function copy(value){
   try{await navigator.clipboard.writeText(value);toast('已复制')}
@@ -340,8 +351,9 @@ document.addEventListener('click',async e=>{
     case 'log':popup('log','牌局记录',`<div class="events">${state.log.map(m=>'<p>'+esc(m)+'</p>').join('')}</div>`);break;
   }
 });
-setInterval(tick,250);setInterval(sync,cloud?1100:780);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
-window.addEventListener('pageshow',()=>{if(state)sync()});
+setInterval(tick,250);
+document.addEventListener('visibilitychange',resumePolling);
+window.addEventListener('pageshow',resumePolling);
+window.addEventListener('online',resumePolling);
 if(lan&&location.hash==='#scan')scan();
 else{home();const last=getResume();if(last&&!joining&&performance.getEntriesByType?.('navigation')?.[0]?.type==='reload')enter('resume')}

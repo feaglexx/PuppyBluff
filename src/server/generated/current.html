@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#fffaea">
 <meta name="match" content="cloud">
-<title>汪汪酒馆 · 2–4 人吹牛牌 · v1.2</title>
+<title>汪汪酒馆 · 2–4 人吹牛牌 · v1.3</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='6' y='6' width='88' height='88' rx='28' fill='%23ffe170' stroke='black' stroke-width='6'/%3E%3Cellipse cx='50' cy='62' rx='24' ry='17'/%3E%3Ccircle cx='25' cy='40' r='9'/%3E%3Ccircle cx='48' cy='27' r='10'/%3E%3Ccircle cx='73' cy='39' r='9'/%3E%3C/svg%3E">
 <style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{--ink:#211e1b;--base:#fffbee;--yellow:#ffde59;--mint:#a6ebce;--pink:#ffabb5;--edge:2.5px solid var(--ink);--shadow:0 4px 0 var(--ink);--unit:1vh;color:var(--ink);background:var(--base);font-family:ui-rounded,"Arial Rounded MT Bold","Hiragino Maru Gothic ProN","PingFang SC","Microsoft Yahei",system-ui,sans-serif}
@@ -476,8 +476,8 @@ function qr(text) {
 const network=document.querySelector('meta[name="match"]').content;
 const lan=network==='local',cloud=network==='cloud';
 const cache={
-  get(k){try{return JSON.parse(localStorage.getItem('puppy.v1.2.'+k))}catch{return null}},
-  set(k,v){try{if(v==null)localStorage.removeItem('puppy.v1.2.'+k);else localStorage.setItem('puppy.v1.2.'+k,JSON.stringify(v))}catch{}}
+  get(k){try{return JSON.parse(localStorage.getItem('puppy.v1.3.'+k))}catch{return null}},
+  set(k,v){try{if(v==null)localStorage.removeItem('puppy.v1.3.'+k);else localStorage.setItem('puppy.v1.3.'+k,JSON.stringify(v))}catch{}}
 };
 function token(){return [...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,'0')).join('')}
 function genCode(){return String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000)}
@@ -509,10 +509,24 @@ function verified(data,code){
       data.hand.length>5||[...data.hand,...(data.result?.cards||[])].some(c=>!['A','K','Q','*'].includes(c)))throw Error('房间数据无效');
   return data
 }
+// Cooldowns are shared by all attempts on this page. A create/join limit
+// never pauses an existing seat's gameplay.
+const retryAt={turn:0, create:0, join:0};
+async function onlineReply(response,op){
+  const data=await response.json().catch(()=>null);
+  if(response.status===429){
+    const seconds=Math.max(1,Number(response.headers.get('Retry-After'))||data?.retryAfter||1);
+    const scope=['create','join'].includes(op)&&data?.scope===op?op:'turn';
+    retryAt[scope]=Math.max(retryAt[scope],Date.now()+seconds*1000);
+  }
+  if(typeof data?.error==='string')throw Error(data.error);
+  if(!response.ok||!data)throw Error('牌桌暂时无法连接，请重试');
+  return data;
+}
 function transport(info) {
   const {code,key,mode}=info;
   const host=mode==='host',solo=mode==='solo',useLAN=mode==='lan'||mode==='cloud',remote=mode==='guest';
-  const roomID='puppybluff-v1-2-'+code;
+  const roomID='puppybluff-v1-3-'+code;
   const engine=host||solo?makeTable(cache.get('table-'+code+'-'+key)):null;
   let peer=null,channel=null,closed=false,num=0,saved=-1,opening=null;
   const pending=new Map(),connections=new Set();
@@ -587,10 +601,15 @@ function transport(info) {
     const q={...action,key,code};
     if(closed)throw Error('已退出');
     if(useLAN){
+      if(cloud){
+        const wait=Math.max(retryAt.turn,retryAt[q.op]||0)-Date.now();
+        if(wait>0)throw Error('请求过于频繁，请在 '+Math.ceil(wait/1000)+' 秒后重试');
+      }
       const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8500);
       try{
-        let resp=await fetch(cloud?'/v1.2/turn':'./turn',{method:'POST',body:JSON.stringify(q),headers:{'Content-Type':'application/json'},signal:controller.signal,cache:'no-store'});
-        if(!resp.ok)throw Error(cloud?'牌桌暂时无法连接，请重试':'请检查局域网连接');
+        let resp=await fetch(cloud?'/v1.3/turn':'./turn',{method:'POST',body:JSON.stringify(q),headers:{'Content-Type':'application/json'},signal:controller.signal,cache:'no-store'});
+        if(cloud)return verified(await onlineReply(resp,q.op),code);
+        if(!resp.ok)throw Error('请检查局域网连接');
         const data=await resp.json();
         if(data.error)throw Error(data.error);
         return verified(data,code);
@@ -611,6 +630,36 @@ function transport(info) {
     finally{pending.delete(id)}
   }
   return {send,close,info};
+}
+
+// Wait for the previous response before scheduling another poll. Room
+// deadlines come from the server, so slow phases need no extra clock reads.
+function pollDelay(s, unchanged, failures) {
+  if (failures) return Math.min(16000, 2000 * 2 ** Math.min(failures - 1, 3));
+  if (s.phase === 'lobby') return unchanged < 3 ? 1500 : unchanged < 6 ? 3000 : 5000;
+  if (s.phase === 'end') return 5000;
+  let delay;
+  if (s.phase === 'show') {
+    delay = s.drawLeft > 0 ? Math.min(5000, s.drawLeft + 50) : 1500;
+  } else if (s.me === s.turn) {
+    delay = 3500;
+  } else {
+    delay = unchanged < 3 ? 1100 : unchanged < 6 ? 1500 : 2100;
+  }
+  return s.leftMs > 0 ? Math.min(delay, s.leftMs + 50) : delay;
+}
+
+let pollTimer, unchanged = 0;
+function planPoll() {
+  clearTimeout(pollTimer);
+  if (!link || !state || busy || polling || document.hidden) return;
+  const wait = link.info.mode === 'cloud'
+    ? Math.max(pollDelay(state, unchanged, errCount), retryAt.turn - Date.now()) : 780;
+  pollTimer = setTimeout(sync, wait);
+}
+function resumePolling() {
+  clearTimeout(pollTimer);
+  if (!document.hidden && state && !busy && !polling) sync();
 }
 
 // The timeline is measured from the challenge, never from a local random roll.
@@ -762,7 +811,7 @@ const animals=['Mochi','Cookie','Wallaby','Devil'],species=animals;
 const names=['Milo','Bean','Luna','Toffee','Coco','Nori','Mango','Oreo','Pudding','Chips'];
 let av=cache.get('avatar')??0, nick=cache.get('nick')||animals[av],sound=cache.get('sound')!==false, audio,
     link=null, state=null, selected=[], boost=false, clock=0, busy=false, polling=false, errCount=0,toastTimer, sheet='',joining='',startKey=0;
-const base=cloud?location.origin+'/v1.2/':location.href.split('#')[0].split('?')[0], file=location.protocol==='file:', prefix='seat-'+base;
+const base=cloud?location.origin+'/v1.3/':location.href.split('#')[0].split('?')[0], file=location.protocol==='file:', prefix='seat-'+base;
 const getResume=()=>cache.get(prefix), logo=$('brand').innerHTML;
 const esc=t=>String(t??'').replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c]));
 const art={
@@ -840,17 +889,17 @@ function home(){
     ${joining?btn('enter',icon('user')+'加入房间 '+joining,'btn mint wide')+btn('cancelInvite','返回首页','minor'):
     `<div class="actions">${btn('create',icon('plus',24)+'创建房间','btn yellow')}${btn('join',icon('user',24)+'加入房间','btn mint')}</div>
     <div class="minorRow">${offline()}${info?btn('resume',icon('time',18)+'继续 '+esc(info.code),'minor'):''}</div>`}
-    </div><span class="version">v1.2</span></div>`;
+    </div><span class="version">v1.3</span></div>`;
 }
 function ruleSheet(){
-  popup('rules','怎么玩？ · v1.2',`${!state?btn('demo',icon('paw',18)+'试摇签筒','chip demoBtn'):''}<div class="rules">
+  popup('rules','怎么玩？ · v1.3',`${!state?btn('demo',icon('paw',18)+'试摇签筒','chip demoBtn'):''}<div class="rules">
     <div class="showcards">${['A','K','Q','*'].map(c=>card(c)).join('')}</div>
     <p><b>发牌</b>　A、K、Q 各 6 张，另有 2 张 JOKER，可代替任意目标牌。每轮每人拿 5 张，随机指定 A、K 或 Q 为目标。</p>
     <p><b>吹牛</b>　轮到你时，暗出 1–3 张。所有牌都按目标牌报数，真假可以混着出。轮到下家后，只有刚出的这手牌能被质疑。</p>
     <p><b>质疑</b>　你可以不出牌，改为翻开上家刚打的牌。有一张不符，上家就输。全是目标牌或 JOKER，质疑的人就输。出完手牌可暂时跳过。只剩你有牌时，必须质疑。</p>
     <p><b>抽签</b>　每人有 6 根签，其中 1 根是厄运签。输家抽签，抽中厄运签就出局，平安签用过不放回。每次质疑后重新发牌，最后留下的人获胜。</p>
     <p><b>可选加倍</b>　房主开启后，每人每局可用一次。如果这手被质疑，输家连抽两次，抽中厄运就停。</p>
-    <p class="muted">每回合 55 秒，超时由电脑代打一手。${cloud?'创建房间后，朋友用手机扫二维码或点邀请链接即可入座。':lan?'同一 Wi-Fi 下游戏，请保持电脑运行。':'联机时房主需保持页面在前台。'} 刷新后可用原浏览器恢复座位。</p>
+    <p class="muted">每回合 55 秒，超时由电脑代打一手。${cloud?'扫码或点邀请链接即可入座。连续 15 分钟无人操作，房间会自动关闭。':lan?'同一 Wi-Fi 下游戏，请保持电脑运行。':'联机时房主需保持页面在前台。'} 刷新后可用原浏览器恢复座位。</p>
     </div>${btn('close','懂了！','btn yellow wide')}`)
 }
 function joinSheet(){
@@ -866,7 +915,7 @@ function shareSheet(){
 }
 function scan(){
   document.body.className='landing';
-  root.innerHTML=head(rulesBtn())+`<div class="scan">${logo}<h2>手机扫码开玩 · v1.2</h2>${qr(base)}
+  root.innerHTML=head(rulesBtn())+`<div class="scan">${logo}<h2>手机扫码开玩 · v1.3</h2>${qr(base)}
   <p>手机和电脑连同一个 Wi-Fi<br>第一位玩家创建房间，再邀请其他人</p>
   <code>${esc(base)}</code><p class="muted">游戏期间请保持电脑唤醒，启动窗口不要关闭。</p>
   ${btn('cancelInvite','在这台设备上玩','btn yellow')}</div>`;
@@ -952,6 +1001,7 @@ function accept(v){
   if(state&&v.rev<state.rev)return;
   const old=state;clock=Date.now()+v.leftMs;errCount=0;
   const changed=!old||v.rev!==old.rev||v.players.some((p,i)=>old.players[i]?.away!==p.away);
+  unchanged=changed?0:unchanged+1;
   state=v;
   if(!v.result)stageId='';
   if(!changed)return;
@@ -970,8 +1020,9 @@ function accept(v){
   }
   render()
 }
-function clearHash(){try{history.replaceState({},'',cloud?'/v1.2/':location.pathname+location.search)}catch{location.hash=''}}
+function clearHash(){try{history.replaceState({},'',cloud?'/v1.3/':location.pathname+location.search)}catch{location.hash=''}}
 function stop(forget=true){
+  clearTimeout(pollTimer);unchanged=0;
   startKey++;const info=link?.info;
   if(forget&&info){
     if(getResume()?.key===info.key)cache.set(prefix,null);
@@ -985,15 +1036,18 @@ function networkError(e){
   if(/fetch|Load failed|NetworkError|abort|cancel/i.test(t))return '网络中断了，请检查连接';
   return t.slice(0,70)||'连接失败，请重试'
 }
+const isClosed=e=>/失效|解散|不存在|已关闭|游戏已更新/.test(e.message);
 async function sync(){
   if(!state||!link||busy||polling||document.hidden)return;
+  clearTimeout(pollTimer);
+  if(link.info.mode==='cloud' && retryAt.turn>Date.now()){planPoll();return}
   const conn=link;polling=true;
   try{const v=await conn.send({op:'sync'});if(link===conn)accept(v)}
   catch(e){
     if(link!==conn)return;
-    if(/失效|解散|不存在/.test(e.message)){stop();toast(networkError(e));return}
-    if(++errCount%3===1)toast('连接中断，正在重连…')
-  }finally{if(conn===link)polling=false}
+    if(isClosed(e)){stop();toast(networkError(e));return}
+    if(++errCount%3===1)toast(retryAt.turn>Date.now()?networkError(e):'连接中断，正在重连…')
+  }finally{if(conn===link){polling=false;planPoll()}}
 }
 async function enter(type,code){
   if(busy)return;
@@ -1020,20 +1074,26 @@ async function enter(type,code){
   }catch(e){
     if(attempt!==startKey)return;
     conn.close();link=null;hideSheet();
-    if(returning&&/不存在|失效|解散/.test(e.message))cache.set(prefix,null);
+    if(returning&&isClosed(e))cache.set(prefix,null);
     home();toast(networkError(e),4200)
-  }finally{if(attempt===startKey)busy=false}
+  }finally{if(attempt===startKey){busy=false;planPoll()}}
 }
 async function act(op,fields={}){
   if(!state||!link||busy)return;
-  let conn=link;busy=true;
+  const conn=link;busy=true;let refresh=false;
+  clearTimeout(pollTimer);
   try{
     const v=await conn.send({op,rev:state.rev,...fields});
     if(link!==conn)return;
     if(v.bye){stop();return}
     accept(v)
-  }catch(e){if(link===conn){if(op==='leave')stop();else toast(networkError(e))}}
-  finally{if(link===conn){busy=false;sync()}}
+  }catch(e){
+    if(link===conn){
+      if(op==='leave'||isClosed(e))stop();
+      if(op!=='leave')toast(networkError(e));
+      refresh=true;
+    }
+  }finally{if(link===conn){busy=false;if(refresh)sync();else planPoll()}}
 }
 async function copy(value){
   try{await navigator.clipboard.writeText(value);toast('已复制')}
@@ -1099,9 +1159,10 @@ document.addEventListener('click',async e=>{
     case 'log':popup('log','牌局记录',`<div class="events">${state.log.map(m=>'<p>'+esc(m)+'</p>').join('')}</div>`);break;
   }
 });
-setInterval(tick,250);setInterval(sync,cloud?1100:780);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
-window.addEventListener('pageshow',()=>{if(state)sync()});
+setInterval(tick,250);
+document.addEventListener('visibilitychange',resumePolling);
+window.addEventListener('pageshow',resumePolling);
+window.addEventListener('online',resumePolling);
 if(lan&&location.hash==='#scan')scan();
 else{home();const last=getResume();if(last&&!joining&&performance.getEntriesByType?.('navigation')?.[0]?.type==='reload')enter('resume')}
 

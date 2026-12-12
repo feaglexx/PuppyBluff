@@ -10,7 +10,7 @@ fs.mkdirSync(release,{recursive:true});
 let source=read('src/client/page.html');
 for(const [key,file] of Object.entries({
   STYLE:'client/style.css', ENGINE:'engine.js', QR:'client/qr.js',
-  NET:'client/net.js', DRAW:'client/draw.js', UI:'client/ui.js'
+  NET:'client/net.js', POLL:'client/poll.js', DRAW:'client/draw.js', UI:'client/ui.js'
 }))
  source=source.replace('/*'+key+'*/',()=>read('src/'+file));
 for(const asset of ['puppies','avatars'])

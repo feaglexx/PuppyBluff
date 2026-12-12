@@ -8,6 +8,13 @@
       "when": 1797041325452,
       "tag": "0000_abandoned_thor",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797046944164,
+      "tag": "0001_admission_limits",
+      "breakpoints": true
     }
   ]
 }
