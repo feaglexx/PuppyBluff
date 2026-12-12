@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#fffaea">
 <meta name="match" content="cloud">
-<title>汪汪酒馆 · 2–4 人吹牛牌 · v1.4</title>
+<title>汪汪酒馆 · 2–4 人吹牛牌 · v1.5</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='6' y='6' width='88' height='88' rx='28' fill='%23ffe170' stroke='black' stroke-width='6'/%3E%3Cellipse cx='50' cy='62' rx='24' ry='17'/%3E%3Ccircle cx='25' cy='40' r='9'/%3E%3Ccircle cx='48' cy='27' r='10'/%3E%3Ccircle cx='73' cy='39' r='9'/%3E%3C/svg%3E">
 <style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{--ink:#211e1b;--base:#fffbee;--yellow:#ffde59;--mint:#a6ebce;--pink:#ffabb5;--edge:2.5px solid var(--ink);--shadow:0 4px 0 var(--ink);--unit:1vh;color:var(--ink);background:var(--base);font-family:ui-rounded,"Arial Rounded MT Bold","Hiragino Maru Gothic ProN","PingFang SC","Microsoft Yahei",system-ui,sans-serif}
@@ -390,7 +390,9 @@ function makeTable(snapshot=null) {
     }
     g.result={prev:prev.id,acc:p.id,lie,loser:loser.id,before,draws,out:loser.out,cards:last.cards};
     note({kind:'check',who:p.name,lie,cards:last.cards.map(c=>c==='*'?'JOKER':c),loser:loser.name,out:loser.out});
-    g.turn=null;g.phase='show';g.unlock=now+1160+2760*draws;g.due=g.unlock+6300;
+    // Hold the last stick once per challenge, even when the loser draws twice.
+    const leadIn=900,perDraw=2760,finalHold=1260;
+    g.turn=null;g.phase='show';g.unlock=now+leadIn+perDraw*draws+finalHold;g.due=g.unlock+6300;
     if(active().length<=1)end();
   }
   function end(){
@@ -486,7 +488,7 @@ try{if(localStorage.getItem(languageKey)==='en')language='en'}catch{}
 const tr=(zh,en)=>language==='en'?en:zh;
 function applyLanguage(){
   document.documentElement.lang=language;
-  document.title=tr('汪汪酒馆 · 2–4 人吹牛牌','PuppyBluff · Bluffing game for 2–4 players')+' · v1.4';
+  document.title=tr('汪汪酒馆 · 2–4 人吹牛牌','PuppyBluff · Bluffing game for 2–4 players')+' · v1.5';
 }
 applyLanguage();
 
@@ -621,8 +623,8 @@ function qr(text) {
 const network=document.querySelector('meta[name="match"]').content;
 const lan=network==='local',cloud=network==='cloud';
 const cache={
-  get(k){try{return JSON.parse(localStorage.getItem('puppy.v1.4.'+k))}catch{return null}},
-  set(k,v){try{if(v==null)localStorage.removeItem('puppy.v1.4.'+k);else localStorage.setItem('puppy.v1.4.'+k,JSON.stringify(v))}catch{}}
+  get(k){try{return JSON.parse(localStorage.getItem('puppy.v1.5.'+k))}catch{return null}},
+  set(k,v){try{if(v==null)localStorage.removeItem('puppy.v1.5.'+k);else localStorage.setItem('puppy.v1.5.'+k,JSON.stringify(v))}catch{}}
 };
 function token(){return [...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,'0')).join('')}
 function genCode(){return String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000)}
@@ -683,7 +685,7 @@ async function onlineReply(response,op){
 function transport(info) {
   const {code,key,mode}=info;
   const host=mode==='host',solo=mode==='solo',useLAN=mode==='lan'||mode==='cloud',remote=mode==='guest';
-  const roomID='puppybluff-v1-4-'+code;
+  const roomID='puppybluff-v1-5-'+code;
   const engine=host||solo?makeTable(cache.get('table-'+code+'-'+key)):null;
   let peer=null,channel=null,closed=false,num=0,saved=-1,opening=null;
   const pending=new Map(),connections=new Set();
@@ -764,7 +766,7 @@ function transport(info) {
       }
       const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8500);
       try{
-        let resp=await fetch(cloud?'/v1.4/turn':'./turn',{method:'POST',body:JSON.stringify(q),headers:{'Content-Type':'application/json'},signal:controller.signal,cache:'no-store'});
+        let resp=await fetch(cloud?'/v1.5/turn':'./turn',{method:'POST',body:JSON.stringify(q),headers:{'Content-Type':'application/json'},signal:controller.signal,cache:'no-store'});
         if(cloud)return verified(await onlineReply(resp,q.op),code);
         if(!resp.ok)throw Error('请检查局域网连接');
         const data=await resp.json();
@@ -820,8 +822,8 @@ function resumePolling() {
 }
 
 // The timeline is measured from the challenge, never from a local random roll.
-const leadIn=900, perDraw=2760;
-let stageId='',drawOrigin=0;
+const perDraw=2760, finalHold=1260;
+let stageId='',drawUntil=0;
 function fortuneIllustration(count) {
   const sticks=Array.from({length:count-1},(_,i)=>{
     const lanes=[-37,37,-23,21,-9],a=lanes[i],top=[-72,-66,-82,-78,-64][i];
@@ -951,7 +953,8 @@ function refreshDraw(r){
   }
 }
 function playDraw(r){
-  const first=drawOrigin+leadIn;
+  // Work back from the server's unlock time so a late join keeps only the remaining hold.
+  const first=drawUntil-r.draws*perDraw-finalHold;
   const stage=$('drawCup'),line=$('drawLine');
   if(!stage||!line)return;
   function run(i){
@@ -971,7 +974,7 @@ function playDraw(r){
     if(!stage.isConnected||stage!==$('drawCup'))return;
     stageId='';render();
     if(state.phase==='end'&&state.winner===state.me)tone('win')
-  },Math.max(0,first+r.draws*perDraw+260-Date.now()))
+  },Math.max(0,drawUntil-Date.now()))
 }
 function demoCup(){
   const bad=crypto.getRandomValues(new Uint32Array(1))[0]%6===0;
@@ -991,7 +994,7 @@ const animals=['Mochi','Cookie','Wallaby','Devil'],species=animals;
 const names=['Milo','Bean','Luna','Toffee','Coco','Nori','Mango','Oreo','Pudding','Chips'];
 let av=cache.get('avatar')??0, nick=cache.get('nick')||animals[av],sound=cache.get('sound')!==false, audio,
     link=null, state=null, selected=[], boost=false, clock=0, busy=false, polling=false, errCount=0,toastTimer, sheet='',joining='',startKey=0;
-const base=cloud?location.origin+'/v1.4/':location.href.split('#')[0].split('?')[0], file=location.protocol==='file:', prefix='seat-'+base;
+const base=cloud?location.origin+'/v1.5/':location.href.split('#')[0].split('?')[0], file=location.protocol==='file:', prefix='seat-'+base;
 const getResume=()=>cache.get(prefix), logo=()=>$(tr('brand','brandEn')).innerHTML;
 const esc=t=>String(t??'').replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c]));
 const art={
@@ -1086,7 +1089,7 @@ function home(){
     ${joining?btn('enter',icon('user')+tr('加入房间 ','Join room ')+joining,'btn mint wide')+btn('cancelInvite',tr('返回首页','Back home'),'minor'):
     `<div class="actions">${btn('create',icon('plus',24)+tr('创建房间','Create room'),'btn yellow')}${btn('join',icon('user',24)+tr('加入房间','Join room'),'btn mint')}</div>
     <div class="minorRow">${offline()}${info?btn('resume',icon('time',18)+tr('继续 ','Resume ')+esc(info.code),'minor'):''}</div>`}
-    </div><span class="version">v1.4</span></div>`;
+    </div><span class="version">v1.5</span></div>`;
 }
 function ruleSheet(){
   const rules=[
@@ -1098,7 +1101,7 @@ function ruleSheet(){
   ];
   const help=cloud?tr('扫码或点邀请链接即可入座。连续 15 分钟无人操作，房间会自动关闭。','Join by QR code or invite link. Rooms close after 15 minutes of inactivity.'):
     lan?tr('同一 Wi-Fi 下游戏，请保持电脑运行。','Use the same Wi-Fi and keep the computer awake.'):tr('联机时房主需保持页面在前台。','The host must keep the game in the foreground.');
-  popup('rules',tr('怎么玩？','How to play')+' · v1.4',`${!state?btn('demo',icon('paw',18)+tr('试摇签筒','Try a draw'),'chip demoBtn'):''}<div class="rules">
+  popup('rules',tr('怎么玩？','How to play')+' · v1.5',`${!state?btn('demo',icon('paw',18)+tr('试摇签筒','Try a draw'),'chip demoBtn'):''}<div class="rules">
     <div class="showcards">${['A','K','Q','*'].map(c=>card(c)).join('')}</div>
     ${rules.map(([title,text])=>`<p><b>${title}</b> ${text}</p>`).join('')}
     <p class="muted">${tr('每回合 55 秒，超时由电脑代打一手。','Each turn lasts 55 seconds. A bot takes your turn if time runs out. ')}${help} ${tr('刷新后可用原浏览器恢复座位。','Refresh in the same browser to get your seat back.')}</p>
@@ -1119,7 +1122,7 @@ function shareSheet(){
 }
 function scan(){
   document.body.className='landing';
-  root.innerHTML=head(rulesBtn())+`<div class="scan">${logo()}<h2>${tr('手机扫码开玩','Scan to play')} · v1.4</h2>${qr(base)}
+  root.innerHTML=head(rulesBtn())+`<div class="scan">${logo()}<h2>${tr('手机扫码开玩','Scan to play')} · v1.5</h2>${qr(base)}
   <p>${tr('手机和电脑连同一个 Wi-Fi<br>第一位玩家创建房间，再邀请其他人','Connect phones and computer to the same Wi-Fi.<br>One player creates a room and invites the others.')}</p>
   <code>${esc(base)}</code><p class="muted">${tr('游戏期间请保持电脑唤醒，启动窗口不要关闭。','Keep the computer awake and the launcher open while playing.')}</p>
   ${btn('cancelInvite',tr('在这台设备上玩','Play on this device'),'btn yellow')}</div>`;
@@ -1229,7 +1232,7 @@ function accept(v){
   if(!changed)return;
   if(v.result&&v.drawLeft>0&&(!old||!old.result||old.round!==v.round)){
     stageId=v.code+':'+v.round;
-    drawOrigin=Date.now()+v.drawLeft-(leadIn+perDraw*v.result.draws+260);
+    drawUntil=Date.now()+v.drawLeft;
     if(sheet&&!['exit'].includes(sheet))hideSheet();
   }else if(stageId&&old?.rev===v.rev)return;
   if(!old||old.rev!==v.rev){
@@ -1242,7 +1245,7 @@ function accept(v){
   }
   render()
 }
-function clearHash(){try{history.replaceState({},'',cloud?'/v1.4/':location.pathname+location.search)}catch{location.hash=''}}
+function clearHash(){try{history.replaceState({},'',cloud?'/v1.5/':location.pathname+location.search)}catch{location.hash=''}}
 function stop(forget=true){
   clearTimeout(pollTimer);unchanged=0;
   startKey++;const info=link?.info;

@@ -276,7 +276,7 @@ test('启动器处理首页、扫码房间和请求来源（模拟 HTTP 接口�
   s=send(0,'start',s.rev);assert.equal(s.hand.length,5);assert.equal(s.players.length,2);
   assert(!JSON.stringify(s).includes(keys[1]))
 });
-test('JOKER 算真牌，加倍抽签逐根判定，翻签前不可跳过',()=>{
+test('JOKER 算真牌，加倍抽签逐根判定，最后一根签多展示一秒且不可提前跳过',()=>{
   for(const [numbers,draws,out] of [[[0],1,true],[[.8,0],2,true],[[.9,.9],2,false]]){
     let rolls=[];
     const make=vm.runInNewContext('('+read('src/engine.js','utf8')+')',{crypto:{
@@ -292,9 +292,46 @@ test('JOKER 算真牌，加倍抽签逐根判定，翻签前不可跳过',()=>{
     const s=send(b,'check');
     assert(s.log[0].cards.includes('JOKER'));assert.equal(s.result.loser,b);
     assert.equal(s.result.draws,draws);assert.equal(s.result.out,out);
-    assert.equal(s.drawLeft,1160+2760*draws);
+    const oldDuration=draws===1?3920:6680;
+    assert.equal(s.drawLeft,oldDuration+1000);
+    assert.equal(s.leftMs-s.drawLeft,6300);
+    assert.equal(send(0,'sync',{},5000+oldDuration).drawLeft,1000);
     assert.throws(()=>send(0,'next',{},5000+s.drawLeft-1),/等签/);
-    assert.equal(send(0,'next',{},5000+s.drawLeft+1).round,2)
+    assert.equal(send(0,'next',{},5000+s.drawLeft).round,2)
+  }
+});
+
+test('签面停留与服务端解锁同步，连抽节奏不变，重连只展示剩余时间',()=>{
+  for(const [draws,remaining,starts] of [
+    [1,4920,[900]], [2,7680,[900,3660]], [2,500,[-3520]]
+  ]){
+    const timers=[],origins=[];
+    const run=newClient(page.toString(),null,{
+      origins,setTimeout:(fn,ms)=>timers.push({fn,ms})
+    });
+    // Use the real client scheduler. Stand in for the SVG and capture each start time.
+    run(`
+      const cup={isConnected:true},line={dataset:{}};
+      const lookup=document.getElementById;
+      document.getElementById=id=>id==='drawCup'?cup:id==='drawLine'?line:lookup(id);
+      animateCup=(stage,count,bad,origin)=>origins.push(origin-Date.now());
+      refreshDraw=()=>{};
+      render=()=>{if(stageId)playDraw(state.result)};
+      link={};
+      accept({phase:'show',code:'123456',round:1,rev:4,players:[],leftMs:${remaining}+6300,
+        drawLeft:${remaining},result:{draws:${draws},before:0,out:false}});
+    `);
+    if(starts.length===2){
+      const second=timers.shift();
+      assert.equal(second.ms,3660);
+      second.fn();
+    }
+    assert.deepEqual(origins,starts);
+    assert.equal(timers.length,1);
+    assert.equal(timers[0].ms,remaining);
+    assert(run('stageId'));
+    timers[0].fn();
+    assert.equal(run('stageId'),'');
   }
 });
 

@@ -53,6 +53,8 @@ try{
   assert(!('cards' in play.log[0]));
   const b=seats.get(play.turn);
   const challenge=await ok(b,'check',{rev:play.rev});
+  assert.equal(challenge.drawLeft,4920);
+  assert.equal(challenge.leftMs-challenge.drawLeft,6300);
   const states=await Promise.all([0,1,2,3].map(i=>ok(i,'sync')));
   for(const s of states){
     assert.deepEqual(s.result,challenge.result);
@@ -64,7 +66,7 @@ try{
   const early=await send(0,'next',{rev:challenge.rev});
   if(challenge.drawLeft>0&&states[0].drawLeft>500)assert.match(early.error||'',/等签/);
   if(early.error){
-    await new Promise(r=>setTimeout(r,Math.min(challenge.drawLeft,7100)+100));
+    await new Promise(r=>setTimeout(r,challenge.drawLeft+100));
     const s=await ok(0,'sync');
     if(s.phase==='show')assert.equal((await ok(0,'next',{rev:s.rev})).round,2);
   }

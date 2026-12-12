@@ -5,7 +5,7 @@
 <h1 align="center">汪汪酒馆 · PuppyBluff</h1>
 
 <p align="center">
-  <a href="https://puppy-bluff-52.feaglewu.chatgpt.site/v1.4/"><img src="./buttons/play-zh.svg" alt="在线开局" height="34"></a>
+  <a href="https://puppy-bluff-52.feaglewu.chatgpt.site/v1.5/"><img src="./buttons/play-zh.svg" alt="在线开局" height="34"></a>
   &nbsp;
   <a href="../README.md"><img src="./buttons/en.svg" alt="English" height="34"></a>
 </p>
@@ -27,7 +27,7 @@
 
 ## 手机联机入口
 
-用手机[打开汪汪酒馆](https://puppy-bluff-52.feaglewu.chatgpt.site/v1.4/)，无需登录、安装或连接同一个 Wi-Fi。默认显示中文，点右上角「EN」切换英文，点「中文」切回。浏览器会记住你的选择，同桌好友可以各自选择语言。想先自己试一局，可以点「单人练习」和电脑对战。
+用手机[打开汪汪酒馆](https://puppy-bluff-52.feaglewu.chatgpt.site/v1.5/)，无需登录、安装或连接同一个 Wi-Fi。默认显示中文，点右上角「EN」切换英文，点「中文」切回。浏览器会记住你的选择，同桌好友可以各自选择语言。想先自己试一局，可以点「单人练习」和电脑对战。
 
 1. **创建房间。** 房主选好角色和昵称，点「创建房间」。
 2. **邀请朋友。** 朋友可以扫房主屏幕上的二维码，或打开房主通过「分享房间」发来的链接。也可以从首页点「加入房间」，输入 6 位房间号。

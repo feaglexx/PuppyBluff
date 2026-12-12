@@ -61,7 +61,9 @@ function makeTable(snapshot=null) {
     }
     g.result={prev:prev.id,acc:p.id,lie,loser:loser.id,before,draws,out:loser.out,cards:last.cards};
     note({kind:'check',who:p.name,lie,cards:last.cards.map(c=>c==='*'?'JOKER':c),loser:loser.name,out:loser.out});
-    g.turn=null;g.phase='show';g.unlock=now+1160+2760*draws;g.due=g.unlock+6300;
+    // Hold the last stick once per challenge, even when the loser draws twice.
+    const leadIn=900,perDraw=2760,finalHold=1260;
+    g.turn=null;g.phase='show';g.unlock=now+leadIn+perDraw*draws+finalHold;g.due=g.unlock+6300;
     if(active().length<=1)end();
   }
   function end(){

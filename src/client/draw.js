@@ -1,6 +1,6 @@
 // The timeline is measured from the challenge, never from a local random roll.
-const leadIn=900, perDraw=2760;
-let stageId='',drawOrigin=0;
+const perDraw=2760, finalHold=1260;
+let stageId='',drawUntil=0;
 function fortuneIllustration(count) {
   const sticks=Array.from({length:count-1},(_,i)=>{
     const lanes=[-37,37,-23,21,-9],a=lanes[i],top=[-72,-66,-82,-78,-64][i];
@@ -130,7 +130,8 @@ function refreshDraw(r){
   }
 }
 function playDraw(r){
-  const first=drawOrigin+leadIn;
+  // Work back from the server's unlock time so a late join keeps only the remaining hold.
+  const first=drawUntil-r.draws*perDraw-finalHold;
   const stage=$('drawCup'),line=$('drawLine');
   if(!stage||!line)return;
   function run(i){
@@ -150,7 +151,7 @@ function playDraw(r){
     if(!stage.isConnected||stage!==$('drawCup'))return;
     stageId='';render();
     if(state.phase==='end'&&state.winner===state.me)tone('win')
-  },Math.max(0,first+r.draws*perDraw+260-Date.now()))
+  },Math.max(0,drawUntil-Date.now()))
 }
 function demoCup(){
   const bad=crypto.getRandomValues(new Uint32Array(1))[0]%6===0;

@@ -5,7 +5,7 @@
 <h1 align="center">PuppyBluff</h1>
 
 <p align="center">
-  <a href="https://puppy-bluff-52.feaglewu.chatgpt.site/v1.4/"><img src="./docs/buttons/play-en.svg" alt="Play online" height="34"></a>
+  <a href="https://puppy-bluff-52.feaglewu.chatgpt.site/v1.5/"><img src="./docs/buttons/play-en.svg" alt="Play online" height="34"></a>
   &nbsp;
   <a href="./docs/README.zh-CN.md"><img src="./docs/buttons/zh-CN.svg" alt="简体中文" height="34"></a>
 </p>
@@ -27,7 +27,7 @@ PuppyBluff is a **bluffing card game for 2–4 players** that runs in a mobile b
 
 ## Play online
 
-[Open PuppyBluff](https://puppy-bluff-52.feaglewu.chatgpt.site/v1.4/) on a phone. No account, installation or shared Wi-Fi is required. The game starts in Chinese. Tap **EN** in the top right for English or **中文** to switch back. Each browser remembers its own choice, so friends can play in different languages at the same table. To try it solo, tap **Practice**.
+[Open PuppyBluff](https://puppy-bluff-52.feaglewu.chatgpt.site/v1.5/) on a phone. No account, installation or shared Wi-Fi is required. The game starts in Chinese. Tap **EN** in the top right for English or **中文** to switch back. Each browser remembers its own choice, so friends can play in different languages at the same table. To try it solo, tap **Practice**.
 
 1. **Host a table.** Pick a character and nickname, then tap **Create room**.
 2. **Invite friends.** They can scan the QR code or follow the link from **Share room**. They can also tap **Join room** on the home screen and enter the six-digit room code.

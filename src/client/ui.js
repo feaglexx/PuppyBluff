@@ -241,7 +241,7 @@ function accept(v){
   if(!changed)return;
   if(v.result&&v.drawLeft>0&&(!old||!old.result||old.round!==v.round)){
     stageId=v.code+':'+v.round;
-    drawOrigin=Date.now()+v.drawLeft-(leadIn+perDraw*v.result.draws+260);
+    drawUntil=Date.now()+v.drawLeft;
     if(sheet&&!['exit'].includes(sheet))hideSheet();
   }else if(stageId&&old?.rev===v.rev)return;
   if(!old||old.rev!==v.rev){
