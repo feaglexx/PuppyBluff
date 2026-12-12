@@ -95,7 +95,7 @@ test('600 局模拟，两至四位真人客户端，含加倍、超时、复局�
 });
 test('Mac 启动器内嵌的页面和网页单文件保持一致',()=>{
   const html=read('release/'+v+'/PuppyBluff-'+v+'.html','utf8');assert.equal(page.toString(),html.replace('content="internet"','content="local"'));
-  assert.equal(read('public/'+v+'/index.html','utf8'),html.replace('content="internet"','content="cloud"'));
+  assert.equal(read('worker/current.html','utf8'),html.replace('content="internet"','content="cloud"'));
   assert.equal((html.match(/data:image\/webp;base64/g)||[]).length,2)
 });
 const pages=new Map();

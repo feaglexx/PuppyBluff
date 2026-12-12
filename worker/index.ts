@@ -1,32 +1,42 @@
 import { turn } from "./rooms";
 import version from "../VERSION?raw";
-
-const sources=import.meta.glob("../release/*/PuppyBluff-*.html",{query:"?raw",import:"default",eager:true}) as unknown as Record<string,string>;
-const latest=version.trim();
-const editions=new Map(Object.entries(sources).map(([path,html])=>{
-  const v=path.split("/").at(-2)!;
-  return [v,v==="v1.0"?html:html.replace('name="match" content="internet"','name="match" content="cloud"')];
-}));
+import editions from "../versions.json";
+import game from "./current.html?raw";
 
 import handler from "vinext/server/fetch-handler";
 import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 
+const latest = version.trim();
+const entry = "/" + latest + "/";
+
 const worker = {
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
-    const url=new URL(request.url);
-    const path=url.pathname;
-    const route=/^\/(v[0-9]+(?:\.[0-9]+){1,2})(?:\/(index\.html|turn)?)?$/.exec(path);
-    if(route?.[2]==="turn" && editions.has(route[1]) && route[1]!=="v1.0"){
-      return turn(request,env.DB,ctx,route[1]);
+    const url = new URL(request.url);
+    const path = url.pathname;
+    const route = /^\/(v[0-9]+(?:\.[0-9]+){1,2})(?:\/(index\.html|turn)?)?$/.exec(path);
+    const known = route && (route[1] === latest || Object.hasOwn(editions, route[1]));
+    if (known && route[2] === "turn") {
+      if (route[1] !== latest) {
+        return Response.json({error: "游戏已更新，请刷新页面后重新开房"}, {
+          headers: {"cache-control": "no-store"}
+        });
+      }
+      return turn(request, env.DB, ctx, latest);
     }
-    const name=route?.[1]??latest;
-    if((path==="/"||path==="/index.html"||route)&&editions.has(name)){
-      if(request.method!=="GET"&&request.method!=="HEAD")return new Response(null,{status:405});
-      if(path!=="/"+name+"/")return new Response(null,{status:302,headers:{location:"/"+name+"/"+url.search,"cache-control":"no-store"}});
-      return new Response(request.method==="HEAD"?null:editions.get(name),{headers:{
-        "content-type":"text/html; charset=utf-8","cache-control":"no-cache","referrer-policy":"no-referrer",
-        "x-content-type-options":"nosniff","permissions-policy":"camera=(), microphone=(), geolocation=()"
+    if (known || path === "/" || path === "/index.html" || path === "/default-v1.0.html") {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return new Response(null, {status: 405, headers: {allow: "GET, HEAD"}});
+      }
+      if (path !== entry) {
+        return new Response(null, {status: 302, headers: {
+          location: entry + url.search, "cache-control": "no-store"
+        }});
+      }
+      return new Response(request.method === "HEAD" ? null : game, {headers: {
+        "content-type": "text/html; charset=utf-8", "cache-control": "no-cache",
+        "referrer-policy": "no-referrer", "x-content-type-options": "nosniff",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()"
       }});
     }
     let binding = ctx.props?.CONNECTORS;

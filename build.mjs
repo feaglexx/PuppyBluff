@@ -1,12 +1,12 @@
 import fs from 'node:fs';
 import {createHash} from 'node:crypto';
-import {gzipSync} from 'node:zlib';
+import {gzipSync,gunzipSync} from 'node:zlib';
 import {Script} from 'node:vm';
 const read=x=>fs.readFileSync(x,'utf8'),write=fs.writeFileSync;
 const v=read('VERSION').trim();
 if(!/^v[1-9]\d*\.\d+(?:\.\d+)?$/.test(v))throw Error('无效的版本号');
-const target='public/'+v, release='release/'+v;
-for(const dir of [target,release])fs.mkdirSync(dir,{recursive:true});
+const release='release/'+v;
+fs.mkdirSync(release,{recursive:true});
 let source=read('src/page.html');
 for(const [key,file] of Object.entries({STYLE:'style.css',ENGINE:'engine.js',QR:'qr.js',NET:'net.js',DRAW:'draw.js',UI:'ui.js'}))
  source=source.replace('/*'+key+'*/',()=>read('src/'+file));
@@ -17,7 +17,20 @@ if(source.includes('@@'))throw Error('资源未打包');
 new Script(source.match(/<script>([\s\S]+)<\/script>/)[1]);
 const htmlName='PuppyBluff-'+v+'.html',starter='PuppyBluff-'+v+'.command';
 const local=source.replace('name="match" content="internet"','name="match" content="local"');
-let server=read('src/lan.cjs').replace('@@ENGINE@@',()=>read('src/engine.js')).replace('@@ZIP@@',gzipSync(local,{level:9}).toString('base64')).replace('@@VER@@',v);
+const registry='versions.json';
+const versions=fs.existsSync(registry)?JSON.parse(read(registry)):{};
+const hash=x=>createHash('sha256').update(x).digest('hex');
+// zlib output can differ by platform. Reuse the exact published bytes only
+// after verifying both the archived launcher and its uncompressed page.
+let payload;
+if(versions[v]){
+  const original=read(release+'/'+starter);
+  if(hash(original)!==versions[v].mac)throw Error(v+' 的启动器与归档不一致');
+  payload=original.match(/gunzipSync\(Buffer\.from\('([A-Za-z0-9+/=]+)','base64'\)\)/)?.[1];
+  if(!payload || gunzipSync(Buffer.from(payload,'base64')).toString()!==local)
+    throw Error(v+' 已发布，修改游戏前请先更新 VERSION。');
+}else payload=gzipSync(local,{level:9}).toString('base64');
+const server=read('src/lan.cjs').replace('@@ENGINE@@',()=>read('src/engine.js')).replace('@@ZIP@@',payload).replace('@@VER@@',v);
 new Script(server);
 const cmd=`#!/bin/zsh
 # 汪汪酒馆 ${v}，只启动局域网牌桌。按 Control + C 停止。
@@ -31,12 +44,9 @@ exec node - <<'PUPPY_GAME'
 ${server.replace('if(require.main===module)serve(hostIP());','serve(hostIP());')}
 PUPPY_GAME
 `;
-const registry='versions.json';
-const versions=fs.existsSync(registry)?JSON.parse(read(registry)):{};
-const hash=x=>createHash('sha256').update(x).digest('hex');
 const revision={entry:'/'+v+'/',htmlName,starter,html:hash(source),mac:hash(cmd),server:hash(server)};
 if(versions[v]&&JSON.stringify(versions[v])!==JSON.stringify(revision))
-  throw Error(v+' 已发布，请先更新 VERSION。旧版入口与文件保持不变。');
+  throw Error(v+' 已发布，修改游戏前请先更新 VERSION。');
 if(!versions[v]){
   const number=s=>s.slice(1).split('.').map(Number).concat(0);
   for(const old of Object.keys(versions)){
@@ -48,13 +58,12 @@ for(const [ver,meta] of Object.entries(versions)){
   if(ver===v)continue;
   const html=read('release/'+ver+'/'+meta.htmlName);
   if(hash(html)!==meta.html)throw Error(ver+' 的网页与归档不一致');
-  fs.mkdirSync('release/'+ver,{recursive:true});
-
+  if(hash(fs.readFileSync('release/'+ver+'/'+meta.starter))!==meta.mac)throw Error(ver+' 的启动器与归档不一致');
 }
 write(release+'/'+starter,cmd,{mode:0o755});fs.chmodSync(release+'/'+starter,0o755);
 write(release+'/'+htmlName,source);
 write(release+'/lan.cjs',server);
-write(target+'/index.html',source.replace('name="match" content="internet"','name="match" content="cloud"'));
+write('worker/current.html',source.replace('name="match" content="internet"','name="match" content="cloud"'));
 write('worker/game.mjs','export '+read('src/engine.js'));
 if(process.argv.includes('--record')){
   versions[v]=revision;

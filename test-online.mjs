@@ -20,10 +20,22 @@ async function ok(i,op,data){
   if(r.players)assert(r.players.every(p=>!('cards' in p||'key' in p)));
   return r
 }
+const registry = JSON.parse(readFileSync('versions.json','utf8'));
+const paths = ['/', '/index.html', '/default-v1.0.html', '/'+v, '/'+v+'/index.html'];
+for (const ver of Object.keys(registry)) {
+  if (ver !== v) paths.push('/'+ver+'/', '/'+ver+'/index.html');
+}
+await Promise.all(paths.map(async path => {
+  const old = new URL(path+'?room='+code,base);
+  const resp = await fetch(old,{redirect:'manual',signal:AbortSignal.timeout(12000)});
+  assert.equal(resp.status,302,path);
+  assert.equal(new URL(resp.headers.get('location'),base).href,base.href+old.search,path);
+}));
+console.log('首页和历史入口均跳转到最新版，邀请参数保留');
 const page=await fetch(base,{signal:AbortSignal.timeout(9000)});
 assert(page.ok);
 const src=await page.text();
-assert(src.includes('content="cloud"')&&src.includes('JOKER')&&src.includes('试摇签筒'));
+assert(src.includes(' · '+v+'</title>')&&src.includes('content="cloud"')&&src.includes('JOKER')&&src.includes('试摇签筒'));
 console.log('匿名入口可用',page.url);
 try{
   await ok(0,'create');
